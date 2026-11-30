@@ -10,7 +10,15 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	globSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { OpenClawAdapter } from "../../src/adapters/openclaw";
@@ -65,6 +73,13 @@ let scratch = "";
 const services: ChildProcess[] = [];
 const gatewayBasePath = "/clawdi-contract";
 const gatewayPort = 18789;
+const gatewayReadinessTimeoutMs = 120_000;
+// OpenClaw src/daemon/systemd-unit.ts SYSTEMD_FIXED_POLICY uses Restart=always,
+// RestartSec=5, RestartPreventExitStatus=78, StartLimitBurst=10, and StartLimitIntervalSec=300.
+// The contract limits the extra starts to two within its shorter readiness window.
+const gatewayRestartDelayMs = 5_000;
+const gatewayRestartPreventExitCode = 78;
+const gatewayMaxRelaunches = 2;
 
 function openclaw(args: readonly string[], timeoutMs = 120_000) {
 	const result = spawnRuntimeUserCommand(command, [...args], home, home, {
@@ -182,17 +197,96 @@ function gatewayLog(): string {
 	return existsSync(log) ? readFileSync(log, "utf8").slice(-6000) : "";
 }
 
-async function waitForGateway(child: ChildProcess): Promise<void> {
-	const deadline = Date.now() + 120_000;
-	while (Date.now() < deadline) {
-		if (child.exitCode !== null || child.signalCode !== null) throw new Error(gatewayLog());
-		if (
-			await runtimeServiceIsReady("openclaw-gateway.service", getRuntimePaths({ mode: "hosted" }))
-		)
-			return;
-		await Bun.sleep(1_000);
+function lockHolderCmdline(pid: unknown): string | undefined {
+	if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return undefined;
+	try {
+		return readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ").trim();
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+		return `Could not read cmdline: ${error}`;
 	}
-	throw new Error(`OpenClaw gateway did not become ready\n${gatewayLog()}`);
+}
+
+function gatewayStateOwners(): string[] {
+	const lockDir = join(stateDir, "tmp", `openclaw-${userInfo().uid}`);
+	try {
+		return globSync("state.*.lock", { cwd: lockDir }).map((file) => {
+			try {
+				const { pid, role, stateOwnerKind, createdAt } = JSON.parse(
+					readFileSync(join(lockDir, file), "utf8"),
+				) as { pid?: unknown; role?: unknown; stateOwnerKind?: unknown; createdAt?: unknown };
+				const cmdline = lockHolderCmdline(pid);
+				return `OpenClaw state owner ${file}: ${JSON.stringify({ pid, role, stateOwnerKind, createdAt, cmdline })}`;
+			} catch (error) {
+				return `Could not read OpenClaw state owner ${file}: ${error}`;
+			}
+		});
+	} catch (error) {
+		return [`Could not list OpenClaw state owners in ${lockDir}: ${error}`];
+	}
+}
+
+async function waitForGateway(child: ChildProcess, deadline: number): Promise<string | null> {
+	let ownersAtExit: string[] | undefined;
+	// A readiness probe can still be running when the lock holder releases its sidecar.
+	const captureOwners = () => {
+		ownersAtExit = gatewayStateOwners();
+	};
+	child.once("exit", captureOwners);
+	try {
+		while (true) {
+			if (child.exitCode !== null || child.signalCode !== null) {
+				return [
+					`OpenClaw gateway exited before readiness (code=${child.exitCode}, signal=${child.signalCode})`,
+					gatewayLog(),
+					...(ownersAtExit ?? gatewayStateOwners()),
+				].join("\n");
+			}
+			if (performance.now() >= deadline) {
+				throw new Error(`OpenClaw gateway did not become ready\n${gatewayLog()}`);
+			}
+			const ready = await runtimeServiceIsReady(
+				"openclaw-gateway.service",
+				getRuntimePaths({ mode: "hosted" }),
+			);
+			if (child.exitCode !== null || child.signalCode !== null) continue;
+			if (ready && performance.now() < deadline) return null;
+			await Bun.sleep(Math.min(1_000, Math.max(0, deadline - performance.now())));
+		}
+	} finally {
+		child.off("exit", captureOwners);
+	}
+}
+
+async function startReadyGateway(): Promise<ChildProcess> {
+	const deadline = performance.now() + gatewayReadinessTimeoutMs;
+	let child = startGateway();
+	try {
+		for (let relaunches = 0; ; relaunches++) {
+			const exitDiagnostics = await waitForGateway(child, deadline);
+			if (exitDiagnostics === null) return child;
+			if (child.exitCode === gatewayRestartPreventExitCode || child.killed) {
+				throw new Error(exitDiagnostics);
+			}
+			if (relaunches === gatewayMaxRelaunches) {
+				throw new Error(`OpenClaw gateway exhausted ${relaunches} relaunches\n${exitDiagnostics}`);
+			}
+			if (performance.now() + gatewayRestartDelayMs < deadline) {
+				await Bun.sleep(gatewayRestartDelayMs);
+				if (performance.now() < deadline) {
+					console.warn(
+						`::warning::OpenClaw gateway needed relaunch ${relaunches + 1}/${gatewayMaxRelaunches} after exiting before readiness\n${exitDiagnostics}`,
+					);
+					child = startGateway();
+					continue;
+				}
+			}
+			throw new Error(`OpenClaw gateway readiness deadline prevents relaunch\n${exitDiagnostics}`);
+		}
+	} catch (error) {
+		await stopGateway(child);
+		throw error;
+	}
 }
 
 async function stopGateway(child: ChildProcess): Promise<void> {
@@ -544,11 +638,11 @@ describe.skipIf(!enabled)("upstream OpenClaw adapter contract", () => {
 			configPath,
 			JSON.stringify({ ...config, gateway: { $include: "contract-gateway.json" } }),
 		);
-		let child = startGateway();
+		let child: ChildProcess | undefined;
 		try {
 			// This production readiness path resolves the included gateway with
 			// config get gateway --json and probes /readyz plus the Control UI base path.
-			await waitForGateway(child);
+			child = await startReadyGateway();
 			const readiness = await fetch(`http://127.0.0.1:${gatewayPort}/readyz`);
 			const status: unknown = await readiness.json();
 			if (readiness.status === 200) expect(status).toMatchObject({ ready: true });
@@ -569,12 +663,11 @@ describe.skipIf(!enabled)("upstream OpenClaw adapter contract", () => {
 			const firstPid = child.pid;
 			await stopGateway(child);
 			expect(child.exitCode).toBe(0);
-			child = startGateway();
+			child = await startReadyGateway();
 			expect(child.pid).not.toBe(firstPid);
-			await waitForGateway(child);
 			expect((await fetch(`http://127.0.0.1:${gatewayPort}${gatewayBasePath}/`)).status).toBe(200);
 		} finally {
-			await stopGateway(child);
+			if (child) await stopGateway(child);
 			writeFileSync(configPath, JSON.stringify(config));
 			rmSync(includePath, { force: true });
 		}
