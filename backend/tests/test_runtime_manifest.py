@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -4311,6 +4312,38 @@ async def test_runtime_state_write_persists_revision_before_next_manifest(
     app.dependency_overrides.clear()
     assert delivered.status_code == 200, delivered.text
     assert delivered.json()["sourceRevision"] == state.source_revision
+
+
+@pytest.mark.asyncio
+async def test_source_refresh_warns_once_when_codex_tool_provider_is_archived(
+    admin_client,
+    db_session,
+    seed_user,
+    caplog: pytest.LogCaptureFixture,
+):
+    env, provider, _, _, _ = await _create_bundle_runtime(admin_client, db_session, seed_user)
+    environment_id = env.id
+    state = await db_session.get(HostedRuntimeState, environment_id)
+    assert state is not None
+    assert state.source_revision is not None
+
+    provider.archived_at = datetime.now(UTC)
+    with caplog.at_level(logging.DEBUG, logger="app.services.runtime_source_revision"):
+        for _ in range(2):
+            revisions = await refresh_runtime_source_revisions(db_session, [environment_id])
+            assert revisions == {environment_id: None}
+            await db_session.commit()
+            await db_session.refresh(state)
+            assert state.source_revision is None
+
+    message = (
+        f"runtime source revision refresh failed environment_id={environment_id} "
+        "reason=Hosted Codex tool provider is missing or archived"
+    )
+    assert [record.levelno for record in caplog.records if record.getMessage() == message] == [
+        logging.WARNING,
+        logging.DEBUG,
+    ]
 
 
 @pytest.mark.asyncio
