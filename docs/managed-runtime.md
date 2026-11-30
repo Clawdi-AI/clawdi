@@ -1942,6 +1942,11 @@ secret reference. For the immutable v2 renderer, the strong ETag is derived as
 loader and pure materializer inside a read-only repeatable-read snapshot; the
 summary path does not decrypt secrets.
 
+When a source revision refresh fails, Cloud logs a warning if the Agent had a
+stored revision. Refresh failures while the revision is unset are logged at
+debug level, including when a stopped deployment's Codex tool provider is
+archived.
+
 The inner manifest wire field remains `generation`, but it is specifically the
 desired checkpoint/content generation. Cloud API records daemon convergence separately as
 `observed_at`, `observed_config_generation`, and `observed_manifest_etag`, plus

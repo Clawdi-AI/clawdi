@@ -68,6 +68,7 @@ async def refresh_runtime_source_revisions(
         row = batch.rows.get(environment_id)
         if row is None or row.state is None:
             continue
+        state = row.state
         try:
             revision = render_runtime_source(
                 batch,
@@ -78,13 +79,13 @@ async def refresh_runtime_source_revisions(
             ).source_revision
         except RuntimeSourceError as exc:
             revision = None
-            log.warning(
+            log.log(
+                logging.WARNING if state.source_revision is not None else logging.DEBUG,
                 "runtime source revision refresh failed environment_id=%s reason=%s",
                 environment_id,
                 str(exc),
             )
         revisions[environment_id] = revision
-        state = row.state
         if (
             state.source_revision == revision
             and state.source_revision_contract == contract_revision
