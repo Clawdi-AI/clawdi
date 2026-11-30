@@ -28,25 +28,18 @@ export function writeNativeReleaseManifest(releaseDir, version) {
 export async function validateNativePublicationArchive(archive, executableName = "clawdi") {
 	await validateNativeArchive(archive, executableName);
 	let forbiddenPath;
-	await new Promise((resolve, reject) => {
-		const stream = tar.list({
-			gzip: true,
-			strict: true,
-			onReadEntry(entry) {
-				const path = entry.path;
-				if (
-					path.split("/").includes("__pycache__") ||
-					path.endsWith(".pyc") ||
-					path.endsWith(".pyo")
-				) {
-					forbiddenPath ??= path;
-				}
-				entry.resume();
-			},
-		});
-		stream.on("end", resolve);
-		stream.on("error", reject);
-		stream.end(archive);
+	await tar.list({
+		input: archive,
+		strict: true,
+		onEntry({ path }) {
+			if (
+				path.split("/").includes("__pycache__") ||
+				path.endsWith(".pyc") ||
+				path.endsWith(".pyo")
+			) {
+				forbiddenPath ??= path;
+			}
+		},
 	});
 	if (forbiddenPath) {
 		throw new Error(

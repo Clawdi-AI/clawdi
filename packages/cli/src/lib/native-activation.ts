@@ -603,20 +603,16 @@ function streamTar(
 	onEntry: (path: string, type: string, size: number) => void,
 	cwd?: string,
 ): Promise<void> {
-	return new Promise((resolvePromise, reject) => {
-		const options = {
-			gzip: true,
-			...(cwd ? { cwd, preserveOwner: false } : {}),
-			filter: (path: string, entry: { type?: string; size?: number }) => {
-				onEntry(path, entry.type ?? "", entry.size ?? 0);
-				return true;
-			},
-		};
-		const stream = mode === "list" ? tar.list(options) : tar.extract(options);
-		stream.on("close", resolvePromise);
-		stream.on("error", reject);
-		stream.end(archive);
-	});
+	const options = {
+		input: archive,
+		filter: (path: string, entry: tar.ReadEntry) => {
+			onEntry(path, entry.type, entry.size);
+			return true;
+		},
+	};
+	return mode === "list"
+		? tar.list(options)
+		: tar.extract({ ...options, cwd, preserveOwner: false });
 }
 
 function assertAllowedNativeArchiveEntry(

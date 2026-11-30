@@ -158,35 +158,16 @@ function extractionFilter(
 	};
 }
 
-/**
- * Extract a gzipped tar archive into `cwd`.
- *
- * Use this instead of `tar.extract({...}).end(bytes)` — `.end()` returns the
- * stream (not a promise), so `await tar.extract(...).end(bytes)` resolves
- * immediately, before extraction completes. tar's public Unpack completion
- * boundary is `close`, emitted in a finalization microtask after `finish` and
- * `end`; waiting for `finish` lets the caller resume before that finalization.
- */
-export function extractTarGz(
+/** Check the full gzip expansion limit before extraction can write files. */
+export async function extractTarGz(
 	cwd: string,
 	bytes: Buffer,
 	options: TarExtractionOptions = {},
 ): Promise<void> {
 	const limits = options.limits ?? SKILL_ARCHIVE_EXTRACTION_LIMITS;
 	const label = options.resourceLabel ?? "Skill archive";
-	return assertExpandedTarLimit(bytes, limits.expandedTarBytes, label).then(
-		() =>
-			new Promise((resolvePromise, reject) => {
-				const stream = tar.extract({
-					cwd,
-					gzip: true,
-					filter: extractionFilter(options),
-				});
-				stream.on("close", () => resolvePromise());
-				stream.on("error", reject);
-				stream.end(bytes);
-			}),
-	);
+	await assertExpandedTarLimit(bytes, limits.expandedTarBytes, label);
+	await tar.extract({ cwd, input: bytes, filter: extractionFilter(options) });
 }
 
 export function extractTarGzSync(
@@ -207,12 +188,11 @@ export function extractTarGzSync(
 			},
 		);
 	}
-	const stream = tar.extract({
+	tar.extractSync({
 		cwd,
-		sync: true,
+		input: expanded,
 		filter: extractionFilter(options),
 	});
-	stream.end(expanded);
 }
 
 /** Decompress once into a counting sink before giving the archive to tar.
@@ -486,34 +466,30 @@ export async function tarSkillDir(
 		);
 	}
 
-	const chunks: Buffer[] = [];
-	await tar
-		.create(
-			{
-				gzip: true,
-				cwd,
-				follow: true,
-				// Strip `node_modules/`, `.git/`, build output, virtualenvs, etc.
-				// The `tar` package passes both files and directories through this
-				// filter; returning false for a directory excludes the whole subtree.
-				// `path` is relative to `cwd` and uses POSIX separators. With a
-				// nested skillKey like `category/foo`, the first N segments are the
-				// key components themselves — skip ALL of them so a skill
-				// legitimately named `dist`/`build`/`out` (or whose category dir
-				// is) doesn't get packaged as an empty tarball.
-				filter: (path) => {
-					if (isReservedSkillArchivePath(path)) {
-						throw new Error("Skill contains reserved management metadata");
-					}
-					const segments = path.split("/").slice(components.length);
-					return !segments.some((seg) => SKILL_TAR_EXCLUDE.has(seg));
-				},
+	const stream = tar.create(
+		{
+			gzip: true,
+			cwd,
+			follow: true,
+			// Strip `node_modules/`, `.git/`, build output, virtualenvs, etc.
+			// The `tar` package passes both files and directories through this
+			// filter; returning false for a directory excludes the whole subtree.
+			// `path` is relative to `cwd` and uses POSIX separators. With a
+			// nested skillKey like `category/foo`, the first N segments are the
+			// key components themselves — skip ALL of them so a skill
+			// legitimately named `dist`/`build`/`out` (or whose category dir
+			// is) doesn't get packaged as an empty tarball.
+			filter: (path) => {
+				if (isReservedSkillArchivePath(path)) {
+					throw new Error("Skill contains reserved management metadata");
+				}
+				const segments = path.split("/").slice(components.length);
+				return !segments.some((seg) => SKILL_TAR_EXCLUDE.has(seg));
 			},
-			[archivePath],
-		)
-		.on("data", (chunk: Buffer) => chunks.push(chunk))
-		.promise();
-	return Buffer.concat(chunks);
+		},
+		[archivePath],
+	);
+	return Buffer.from(await new Response(stream).arrayBuffer());
 }
 
 /** Hash the exact dereferenced regular-file projection carried by a Skill
@@ -521,32 +497,18 @@ export async function tarSkillDir(
  * backend's published hash contract and Python's codepoint string ordering. */
 export async function computeSkillArchiveHash(bytes: Buffer, skillKey?: string): Promise<string> {
 	const stripCount = skillKey ? skillKey.split("/").length : 1;
-	const fileReads: Array<Promise<{ relativePath: string; content: Buffer }>> = [];
-	const stream = tar.list({
-		gzip: true,
-		onReadEntry: (entry) => {
-			if (!isRegularArchiveFile(entry.type)) {
-				entry.resume();
-				return;
-			}
+	const files: Array<{ relativePath: string; content: Uint8Array }> = [];
+	await tar.list({
+		input: bytes,
+		async onEntry(entry) {
+			if (!isRegularArchiveFile(entry.type)) return;
 			const parts = entry.path.split("/");
 			const relativeParts = parts.slice(stripCount);
 			const relativePath = relativeParts.join("/");
-			if (!relativePath || relativeParts.some((part) => SKILL_TAR_EXCLUDE.has(part))) {
-				entry.resume();
-				return;
-			}
-			fileReads.push(
-				entry.concat().then((content) => ({ relativePath, content: Buffer.from(content) })),
-			);
+			if (!relativePath || relativeParts.some((part) => SKILL_TAR_EXCLUDE.has(part))) return;
+			files.push({ relativePath, content: await entry.bytes() });
 		},
 	});
-	await new Promise<void>((resolvePromise, reject) => {
-		stream.on("end", resolvePromise);
-		stream.on("error", reject);
-		stream.end(bytes);
-	});
-	const files = await Promise.all(fileReads);
 	files.sort((a, b) => compareUnicodeCodePoints(a.relativePath, b.relativePath));
 	const hash = createHash("sha256");
 	for (const file of files) {
@@ -598,17 +560,13 @@ export async function tarSingleFile(skillKey: string, content: string): Promise<
 	const { join } = await import("node:path");
 
 	const tmpDir = mkdtempSync(join(tmpdir(), "clawdi-skill-"));
-	const skillDir = join(tmpDir, skillKey);
-	mkdirSync(skillDir, { recursive: true });
-	writeFileSync(join(skillDir, "SKILL.md"), content);
-
-	const chunks: Buffer[] = [];
-	await tar
-		.create({ gzip: true, cwd: tmpDir }, [skillKey])
-		.on("data", (chunk: Buffer) => chunks.push(chunk))
-		.promise();
-	const result = Buffer.concat(chunks);
-
-	rmSync(tmpDir, { recursive: true, force: true });
-	return result;
+	try {
+		const skillDir = join(tmpDir, skillKey);
+		mkdirSync(skillDir, { recursive: true });
+		writeFileSync(join(skillDir, "SKILL.md"), content);
+		const stream = tar.create({ gzip: true, cwd: tmpDir }, [skillKey]);
+		return Buffer.from(await new Response(stream).arrayBuffer());
+	} finally {
+		rmSync(tmpDir, { recursive: true, force: true });
+	}
 }

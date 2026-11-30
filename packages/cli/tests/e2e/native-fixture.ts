@@ -122,7 +122,18 @@ export function createNativeReleaseFixture(input: {
 	});
 	cpSync(join(input.resourceRoot, "skills"), join(payload, "skills"), { recursive: true });
 	const asset = nativeAssetName(identity.target);
-	run("tar", ["-czf", join(directory, asset), "-C", payload, "clawdi", "egress-addon", "skills"]);
+	// Producer compression costs count against the native lifecycle tests' deadlines.
+	run("tar", [
+		"-I",
+		"gzip -1",
+		"-cf",
+		join(directory, asset),
+		"-C",
+		payload,
+		"clawdi",
+		"egress-addon",
+		"skills",
+	]);
 	writeManifest(directory, version, identity.target);
 	return { directory, version, target: identity.target };
 }

@@ -53,6 +53,7 @@ type StripeCheckoutDialogProps = {
 	open: boolean;
 	summary: StripeCheckoutSummary | null;
 	title: string;
+	cardlessTrial?: boolean;
 	submitLabel?: string;
 	onSubmittingChange?: (submitting: boolean) => void;
 };
@@ -60,7 +61,7 @@ type StripeCheckoutDialogProps = {
 type DialogState = "loading" | "ready" | "error";
 type RetainedCheckout = Pick<
 	StripeCheckoutDialogProps,
-	"clientSecret" | "description" | "summary" | "title"
+	"cardlessTrial" | "clientSecret" | "description" | "summary" | "title"
 >;
 
 function CheckoutSummaryPanel({ summary }: { summary: StripeCheckoutSummary | null }) {
@@ -94,12 +95,14 @@ function CheckoutSummaryPanel({ summary }: { summary: StripeCheckoutSummary | nu
 }
 
 function CheckoutElementForm({
+	cardlessTrial,
 	submitLabel,
 	onComplete,
 	onExpired,
 	onLoadError,
 	onSubmittingChange,
 }: {
+	cardlessTrial?: boolean;
 	submitLabel: string;
 	onComplete: (paymentStatus: StripeCheckoutPaymentStatus) => void;
 	onExpired: () => void;
@@ -148,15 +151,7 @@ function CheckoutElementForm({
 		if (checkout) settleOnce(checkout.status);
 	}, [checkout, settleOnce]);
 
-	// Before any Element mounts, Stripe can already confirm a session that needs no payment
-	// details, such as a $0 if_required trial. Decide once so mounting Elements cannot flip it.
-	const [collectsPaymentDetails, setCollectsPaymentDetails] = useState<boolean | null>(null);
-	useEffect(() => {
-		if (checkout && collectsPaymentDetails === null)
-			setCollectsPaymentDetails(!checkout.canConfirm);
-	}, [checkout, collectsPaymentDetails]);
-
-	if (checkoutState.type === "loading" || (checkout && collectsPaymentDetails === null)) {
+	if (checkoutState.type === "loading") {
 		return (
 			<div
 				data-hosted="true"
@@ -178,6 +173,10 @@ function CheckoutElementForm({
 	}
 
 	const { checkout: readyCheckout } = checkoutState;
+	// A $0 subscription can still require a payment method for future charges.
+	const collectsPaymentDetails =
+		readyCheckout.total.total.minorUnitsAmount !== 0 ||
+		(readyCheckout.recurring !== null && !cardlessTrial);
 
 	async function confirmCheckout(
 		expressCheckoutConfirmEvent?: StripeExpressCheckoutElementConfirmEvent,
@@ -272,6 +271,7 @@ function CheckoutElementForm({
 export function StripeCheckoutDialog({
 	submitLabel = "Subscribe",
 	onSubmittingChange,
+	cardlessTrial,
 	clientSecret,
 	description,
 	onComplete,
@@ -287,8 +287,14 @@ export function StripeCheckoutDialog({
 	const [message, setMessage] = useState<string | null>(null);
 	const [attempt, setAttempt] = useState(0);
 	const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
-	const checkout = { clientSecret, description, summary, title } satisfies RetainedCheckout;
-	const exit = useDialogExitLifecycle({
+	const checkout = {
+		cardlessTrial,
+		clientSecret,
+		description,
+		summary,
+		title,
+	} satisfies RetainedCheckout;
+	const exit = useDialogExitLifecycle<RetainedCheckout>({
 		open,
 		value: checkout,
 		emptyValue: { clientSecret: null, description: "", summary: null, title: "" },
@@ -401,6 +407,7 @@ export function StripeCheckoutDialog({
 						options={providerOptions}
 					>
 						<CheckoutElementForm
+							cardlessTrial={renderedCheckout.cardlessTrial}
 							submitLabel={submitLabel}
 							onComplete={completeCheckout}
 							onExpired={expireCheckout}

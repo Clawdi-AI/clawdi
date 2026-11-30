@@ -10,6 +10,9 @@
 		"includes": [
 			"**",
 			"!.claude",
+			"!**/*.md",
+			"!**/*.yaml",
+			"!**/*.yml",
 			"!backend",
 			"!docs",
 			"!data",
@@ -52,6 +55,16 @@
 		}
 	},
 	"overrides": [
+		{
+			"includes": ["apps/mobile/compatibility/fixture/**"],
+			"linter": {
+				"rules": {
+					"correctness": {
+						"noReactNativeRawText": "off"
+					}
+				}
+			}
+		},
 		{
 			"includes": ["**/tests/**", "**/*.test.ts", "**/*.test.tsx"],
 			"linter": {

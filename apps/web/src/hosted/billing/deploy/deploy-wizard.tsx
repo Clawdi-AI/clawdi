@@ -201,6 +201,7 @@ import { cn } from "@/lib/utils";
 type Compute = "basic" | "performance";
 type DeployPaymentMethod = "card" | "wallet";
 type NativeDeployCheckout = {
+	cardlessTrial: boolean;
 	clientSecret: CheckoutSessionClientSecret;
 	requestKey: string;
 	summary: StripeCheckoutSummary;
@@ -544,7 +545,7 @@ export function DeployWizard() {
 				paidSelection.offer.card_trial_period_days,
 			)
 		: null;
-	// The backend applies the same channel policy at checkout; this only sets copy.
+	// The checkout response confirms whether the trial was applied.
 	const cardlessTrial = selectedCardTrial !== null && trialOffer.data?.cardless_trial === true;
 	const walletBillingTerm = supportedBillingTerm(paidSelection?.billingTermMonths ?? 1);
 	const walletDisabledReason = walletBillingTerm
@@ -992,6 +993,8 @@ export function DeployWizard() {
 				const clientSecret = checkoutSessionClientSecret(result);
 				if (cardCheckoutUiMode === CHECKOUT_ELEMENTS_UI_MODE && clientSecret) {
 					setCheckoutSession({
+						cardlessTrial:
+							Boolean(result.trial_period_days) && trialOffer.data?.cardless_trial === true,
 						clientSecret,
 						requestKey: checkoutAttemptRef.current.key,
 						summary: computeCheckoutSummary({
@@ -1713,9 +1716,10 @@ export function DeployWizard() {
 					if (!next) setCheckoutSession(null);
 				}}
 				clientSecret={checkoutSession?.clientSecret ?? null}
+				cardlessTrial={checkoutSession?.cardlessTrial}
 				title={`Complete ${checkoutSession?.tierLabel ?? "compute"} checkout`}
 				description={
-					cardlessTrial
+					checkoutSession?.cardlessTrial
 						? "Review your free trial. No card required."
 						: "Enter payment details without leaving this page. Redirect-based payment methods return here after confirmation."
 				}

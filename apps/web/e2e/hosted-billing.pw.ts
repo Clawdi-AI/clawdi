@@ -459,6 +459,47 @@ test("Wallet auto-reload authorizes and replaces its dedicated card responsively
 	);
 });
 
+test("cardless trial stays cardless during a pending Stripe update", async ({ page }) => {
+	await stubCompletedStripeCheckout(page, true);
+	await stubHostedApi(page, {
+		deployments: [includedBasicDeployment],
+		plans: [
+			{
+				...basicPlan,
+				offers: basicPlan.offers.map((offer) => ({ ...offer, card_trial_period_days: 7 })),
+			},
+		],
+		checkoutResponses: [
+			{
+				status: 200,
+				body: {
+					flow_type: "checkout_session",
+					funding_source: "stripe",
+					action_url: null,
+					checkout_url: "https://checkout.stripe.test/session",
+					client_secret: "cs_test_cardless_trial",
+					trial_period_days: 7,
+				},
+			},
+		],
+	});
+	await page.route(`${DEPLOY_API}/v2/subscription/trial-offer?channel=sui`, (route) =>
+		fulfillJson(route, { cardless_trial: true }),
+	);
+	await page.goto("/deploy?deploy_profile=sui");
+	await page.getByRole("button", { name: /^Configure inside agent/ }).click();
+	await expect(page.getByText("No card required", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Continue", exact: true }).click();
+	const checkout = page.getByRole("dialog", { name: /Complete .* checkout/ });
+	const startTrial = checkout.getByRole("button", { name: "Start free trial" });
+	await expect(startTrial).toBeDisabled();
+	await expect(checkout.getByText("Mock secure payment form")).toHaveCount(0);
+
+	await page.evaluate(() => window.dispatchEvent(new Event("stripe-checkout-ready")));
+	await expect(startTrial).toBeEnabled();
+	await expect(checkout.getByText("Mock secure payment form")).toHaveCount(0);
+});
+
 for (const entry of ["inline", "return"] as const) {
 	test(`rejected trial refreshes eligibility after ${entry} checkout`, async ({ page }) => {
 		let rejected = false;

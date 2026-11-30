@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/tanstackstart-react";
+import { dataCollection } from "./lib/sentry-data-collection.mjs";
 
 const dsn = import.meta.env.VITE_SENTRY_DSN;
 
@@ -7,7 +8,8 @@ if (dsn && window.location.pathname !== "/vault-request") {
 		dsn,
 		environment: import.meta.env.VITE_SENTRY_ENVIRONMENT ?? import.meta.env.MODE,
 		release: import.meta.env.VITE_SENTRY_RELEASE,
-		sendDefaultPii: false,
+		dataCollection,
+		traceLifecycle: "static",
 		tracesSampleRate: 0.1,
 		ignoreErrors: [
 			// Page translators (Chrome/Edge translate, Youdao) replace React-owned

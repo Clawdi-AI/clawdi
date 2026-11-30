@@ -51,7 +51,13 @@ function request(path) {
 function authenticatedRequest(path) {
 	const now = Math.floor(Date.now() / 1000);
 	const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-	const payload = `${encode({ alg: "RS256", typ: "JWT", kid: "ssr-fixture" })}.${encode({
+	const header = encode({
+		alg: "RS256",
+		typ: "JWT",
+		kid: "ssr-fixture",
+		cat: "cl_B7d4PD111AAA",
+	});
+	const payload = `${header}.${encode({
 		iss: "https://ssr.clerk.accounts.dev",
 		sub: "user_ssr_fixture",
 		sid: "sess_ssr_fixture",
