@@ -44,23 +44,18 @@ function buildSkill(layout: Record<string, string>): { path: string; cleanup: ()
 
 async function listEntries(bytes: Buffer): Promise<string[]> {
 	const entries: string[] = [];
-	await new Promise<void>((resolve, reject) => {
-		const stream = tar.list({ gzip: true });
-		stream.on("entry", (e) => entries.push(e.path));
-		stream.on("end", () => resolve());
-		stream.on("error", reject);
-		stream.end(bytes);
+	await tar.list({
+		input: bytes,
+		onEntry: (entry) => {
+			entries.push(entry.path);
+		},
 	});
 	return entries;
 }
 
 async function createTarGz(cwd: string, paths: string[]): Promise<Buffer> {
-	const chunks: Buffer[] = [];
-	await tar
-		.create({ gzip: true, cwd }, paths)
-		.on("data", (chunk: Buffer) => chunks.push(chunk))
-		.promise();
-	return Buffer.concat(chunks);
+	const stream = tar.create({ gzip: true, cwd }, paths);
+	return Buffer.from(await new Response(stream).arrayBuffer());
 }
 
 function createSpecialEntryTarGz(type: "FIFO" | "CharacterDevice" | "BlockDevice"): Buffer {
@@ -306,16 +301,12 @@ describe("tarSkillDir filter", () => {
 			writeFileSync(join(root, "safe-skill", "SKILL.md"), "# safe");
 			symlinkSync("/etc/hosts", join(root, "safe-skill", "leak"));
 
-			const chunks: Buffer[] = [];
-			await tar
-				.create({ gzip: true, cwd: root }, ["safe-skill"])
-				.on("data", (chunk: Buffer) => chunks.push(chunk))
-				.promise();
+			const archive = await createTarGz(root, ["safe-skill"]);
 
 			const skillsRoot = join(root, "skills");
 			const target = join(skillsRoot, "target");
 			await expect(
-				replaceSkillArchiveTarGz("safe-skill", skillsRoot, target, Buffer.concat(chunks)),
+				replaceSkillArchiveTarGz("safe-skill", skillsRoot, target, archive),
 			).rejects.toThrow("unsupported entry type");
 			expect(existsSync(target)).toBe(false);
 		} finally {
@@ -334,13 +325,9 @@ describe("tarSkillDir filter", () => {
 			const malformedRoot = join(root, "malformed");
 			mkdirSync(join(malformedRoot, "category"), { recursive: true });
 			writeFileSync(join(malformedRoot, "category", "foo"), "not a directory");
-			const chunks: Buffer[] = [];
-			await tar
-				.create({ gzip: true, cwd: malformedRoot }, ["category/foo"])
-				.on("data", (chunk: Buffer) => chunks.push(chunk))
-				.promise();
+			const archive = await createTarGz(malformedRoot, ["category/foo"]);
 			await expect(
-				replaceSkillArchiveTarGz("category/foo", skillsRoot, target, Buffer.concat(chunks)),
+				replaceSkillArchiveTarGz("category/foo", skillsRoot, target, archive),
 			).rejects.toThrow("expected 'category/foo/' root entry");
 			expect(readFileSync(join(target, "SKILL.md"), "utf-8")).toBe("# old");
 

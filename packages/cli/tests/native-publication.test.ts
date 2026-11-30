@@ -73,24 +73,19 @@ async function archiveEntries(archive: Buffer) {
 		gid: number | undefined;
 		mtime: Date | undefined;
 	}> = [];
-	await new Promise<void>((resolvePromise, reject) => {
-		const stream = tar.list({
-			strict: true,
-			onReadEntry(entry) {
-				entries.push({
-					path: entry.path,
-					type: entry.type,
-					mode: entry.mode,
-					uid: entry.uid,
-					gid: entry.gid,
-					mtime: entry.mtime,
-				});
-				entry.resume();
-			},
-		});
-		stream.on("end", resolvePromise);
-		stream.on("error", reject);
-		stream.end(archive);
+	await tar.list({
+		input: archive,
+		strict: true,
+		onEntry(entry) {
+			entries.push({
+				path: entry.path,
+				type: entry.type,
+				mode: entry.mode,
+				uid: entry.uid,
+				gid: entry.gid,
+				mtime: entry.mtime,
+			});
+		},
 	});
 	return entries;
 }

@@ -381,7 +381,7 @@ describe("native release staging", () => {
 			const root = fixtureRoot();
 			writeFileSync(join(root, executable), "native fixture\n");
 			const archivePath = join(root, "native.tar.gz");
-			tar.create({ file: archivePath, cwd: root, gzip: true, sync: true }, [
+			tar.createSync({ file: archivePath, cwd: root, gzip: true }, [
 				executable,
 				"egress-addon",
 				"skills",
