@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import rootPackage from "../../../package.json";
 import {
 	calculateWhatsAppSidecarDeploymentRevision,
 	sidecarDependencyClosure,
@@ -117,7 +118,9 @@ describe("WhatsApp sidecar production deployment contract", () => {
 	});
 
 	test("builds with the repository toolchain and runs on non-root Node", () => {
-		expect(dockerfile).toContain("FROM oven/bun:1.4.0-alpine");
+		const bunVersion = rootPackage.packageManager.replace(/^bun@/, "");
+		expect(dockerfile).toContain(`FROM oven/bun:${bunVersion}-alpine AS dependencies`);
+		expect(dockerfile).toContain(`FROM oven/bun:${bunVersion}-alpine AS build`);
 		expect(dockerfile).toContain("bun install --frozen-lockfile --production");
 		expect(dockerfile).toContain("FROM node:24.19.0-alpine AS runtime");
 		expect(dockerfile).toContain("USER node:node");
