@@ -7,7 +7,12 @@ import httpx
 from sentry_sdk.types import Event, Hint
 from starlette.exceptions import HTTPException
 
-from app.core.sentry import _before_send
+from app.core.sentry import (
+    _before_breadcrumb,
+    _before_send,
+    _before_send_transaction,
+    _redact_telegram_bot_path,
+)
 
 
 def test_scrub_event_redacts_nested_credentials_without_changing_shape() -> None:
@@ -64,6 +69,45 @@ def test_before_send_drops_only_provider_transport_failures() -> None:
     assert _before_send({}, unreachable) is None
     assert _before_send({}, rejected) == {}
     assert _before_send({}, internal) == {}
+
+
+def test_sentry_redacts_telegram_bot_tokens_in_httpx_breadcrumbs_and_spans() -> None:
+    breadcrumb = {
+        "message": "GET https://api.telegram.org/bot123456:secret/getMe",
+        "data": {
+            "url": "https://api.telegram.org/file/bot123456:secret/photos/file.jpg",
+            "other": "visible",
+        },
+    }
+    transaction = {
+        "transaction": "GET /bot123456:secret/getMe",
+        "spans": [
+            {
+                "description": "GET https://api.telegram.org/bot123456:secret/sendMessage",
+                "data": {"url": "https://api.telegram.org/file/bot123456:secret/document/file.pdf"},
+            }
+        ],
+    }
+
+    assert _before_breadcrumb(breadcrumb, {}) == {
+        "message": "GET https://api.telegram.org/bot[redacted]/getMe",
+        "data": {
+            "url": "https://api.telegram.org/file/bot[redacted]/photos/file.jpg",
+            "other": "visible",
+        },
+    }
+    assert _before_send_transaction(transaction, {}) == {
+        "transaction": "GET /bot[redacted]/getMe",
+        "spans": [
+            {
+                "description": "GET https://api.telegram.org/bot[redacted]/sendMessage",
+                "data": {"url": "https://api.telegram.org/file/bot[redacted]/document/file.pdf"},
+            }
+        ],
+    }
+    assert _redact_telegram_bot_path("https://example.test/bots/not-a-token/path") == (
+        "https://example.test/bots/not-a-token/path"
+    )
 
 
 def test_disabled_sentry_does_not_import_sdk() -> None:

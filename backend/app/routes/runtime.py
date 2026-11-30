@@ -23,7 +23,9 @@ from app.core.auth import (
     bearer_scheme,
     get_auth,
     is_connected_agent_principal,
+    is_env_bound_api_key,
     is_runtime_deployment_principal,
+    is_scoped_api_key,
     require_auth_scopes,
     require_cli_auth,
     verify_clerk_jwt,
@@ -167,14 +169,25 @@ async def _get_runtime_manifest_auth(
     return auth
 
 
+async def _require_runtime_manifest_auth(
+    auth: AuthContext = Depends(_get_runtime_manifest_auth),
+) -> AuthContext:
+    await require_cli_auth(auth)
+    if is_scoped_api_key(auth) and not is_env_bound_api_key(auth):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Unbound scoped api keys cannot read runtime manifests",
+        )
+    return auth
+
+
 @router.get("/manifest")
 async def get_runtime_manifest(
     request: Request,
     requested_environment_id: UUID | None = Query(default=None, alias="environment_id"),
-    auth: AuthContext = Depends(_get_runtime_manifest_auth),
+    auth: AuthContext = Depends(_require_runtime_manifest_auth),
     sessions: RuntimeManifestSessions = Depends(get_runtime_manifest_sessions),
 ) -> Response:
-    await require_cli_auth(auth)
     db = sessions.auth
     environment_id = _authorized_environment_id(auth, requested_environment_id)
     if request.headers.get("accept") != RUNTIME_BUNDLE_V2_MEDIA_TYPE:

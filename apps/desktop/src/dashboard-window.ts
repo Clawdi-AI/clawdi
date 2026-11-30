@@ -37,6 +37,17 @@ export function dashboardClerkOrigins(configured?: string): readonly string[] {
 		: configured.split(",").map((value) => dashboardOrigin(value.trim()));
 }
 
+export function desktopDashboardConfig(
+	isPackaged: boolean,
+	webUrlOverride?: string,
+	clerkOriginsOverride?: string,
+): { origin: string; clerkOrigins: readonly string[] } {
+	return {
+		origin: dashboardOrigin(isPackaged ? undefined : webUrlOverride),
+		clerkOrigins: dashboardClerkOrigins(isPackaged ? undefined : clerkOriginsOverride),
+	};
+}
+
 export function allowsDashboardNavigation(
 	raw: string,
 	origin = DASHBOARD_ORIGIN,
