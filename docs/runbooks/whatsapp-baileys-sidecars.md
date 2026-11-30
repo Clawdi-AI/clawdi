@@ -190,9 +190,13 @@ copied solely so Bun can validate the monorepo lock are not deployment inputs;
 for example, a CLI-only package version bump leaves the revision unchanged. The
 workflow reboots the singleton only when that revision differs from the running
 container, so a failed or skipped earlier release
-cannot make a later commit miss a pending sidecar change. A real sidecar release
-verifies the full-SHA image, authenticated UDS healthcheck, and every active
-Shared session whose verified phone identity is already durable in PostgreSQL.
+cannot make a later commit miss a pending sidecar change. A sidecar restart
+verifies the full-SHA image and authenticated UDS healthcheck. It also requires
+recovery for active managed Shared sessions with a verified phone identity in
+PostgreSQL that passed the session healthcheck before the restart. Sessions
+that fail all three pre-restart probes produce a warning. If the sidecar was
+already stopped or absent, every eligible session must pass the post-restart
+check.
 Only then does the workflow deploy the new backend and channels worker. The
 singleton uses the clean fixed `/home/phala/clawdi-whatsapp/state` root and
 stores each session directly at `/data/<provider-session-id>`.

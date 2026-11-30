@@ -87,6 +87,48 @@ ensure_container_stopped() {
 	fi
 }
 
+sidecar_healthcheck() {
+	local session_id="${1:-}"
+	kamal accessory exec whatsapp-baileys --reuse \
+		"node /app/packages/whatsapp-baileys-sidecar/dist/healthcheck.js${session_id:+ ${session_id}}" \
+		</dev/null >/dev/null 2>&1
+}
+
+probe_session_baseline() {
+	local session_id="$1" attempt
+	for attempt in 1 2 3; do
+		if sidecar_healthcheck "${session_id}"; then
+			return 0
+		fi
+		if [[ "${attempt}" != 3 ]]; then
+			sleep 2
+		fi
+	done
+	return 1
+}
+
+session_recovery_baseline_captured=false
+recovery_session_ids=()
+capture_session_recovery_baseline() {
+	if [[ "${session_recovery_baseline_captured}" == true ]]; then
+		return 0
+	fi
+	local postgres_output managed_session_ids session_id
+	postgres_output="$(kamal accessory exec postgres --reuse \
+		"psql -U clawdi -d clawdi -Atqc \"SELECT id::text FROM channel_accounts WHERE provider = 'whatsapp' AND visibility = 'public' AND user_id IS NULL AND status = 'active' AND archived_at IS NULL AND config->>'connection_mode' = 'baileys_managed' AND config->>'phone_number' ~ '^[1-9][0-9]{6,14}$' ORDER BY id\"")"
+	managed_session_ids="$(printf '%s\n' "${postgres_output}" | grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}' | sort -u || true)"
+	while IFS= read -r session_id; do
+		[[ -n "${session_id}" ]] || continue
+		# Without a running sidecar, keep the strict recovery gate for every session.
+		if [[ "${sidecar_running}" != true ]] || probe_session_baseline "${session_id}"; then
+			recovery_session_ids+=("${session_id}")
+		else
+			echo "WARNING: managed WhatsApp session ${session_id} was not healthy before restart; not gating deploy" >&2
+		fi
+	done <<< "${managed_session_ids}"
+	session_recovery_baseline_captured=true
+}
+
 egress_enabled=false
 if [[ "${WHATSAPP_TAILSCALE_EGRESS_ENABLED:-}" == true ]]; then
 	egress_enabled=true
@@ -131,6 +173,7 @@ if [[ "${egress_enabled}" == true ]]; then
 	# A sidecar left on bridge by a previous disabled release must lose direct
 	# egress before preparing the guarded Tailscale namespace.
 	if [[ "${actual_network}" != "${desired_network}" ]]; then
+		capture_session_recovery_baseline
 		ensure_container_stopped whatsapp-baileys "${sidecar_service}"
 	fi
 	kamal accessory directories whatsapp-tailscale
@@ -151,6 +194,7 @@ if [[ "${egress_enabled}" == true ]]; then
 	if [[ "${infra_revision}" != "${WHATSAPP_TAILSCALE_CONFIG_REVISION}" || "${infra_running}" != true ]]; then
 		# Docker does not propagate an owner netns restart to joined containers.
 		# Stop every consumer before replacing the namespace owner.
+		capture_session_recovery_baseline
 		ensure_container_stopped whatsapp-baileys "${sidecar_service}"
 		ensure_container_stopped whatsapp-egress-guard "${guard_service}"
 		ensure_container_stopped whatsapp-tailscale "${tailscale_service}"
@@ -213,6 +257,7 @@ if [[ "${egress_enabled}" == true ]]; then
 fi
 
 if [[ "${sidecar_needs_reboot}" == true ]]; then
+	capture_session_recovery_baseline
 	kamal accessory reboot whatsapp-baileys
 	kamal server exec \
 		"test \"\$(docker container inspect --format '{{.Config.Image}}' '${sidecar_service}')\" = '${sidecar_image}'"
@@ -227,8 +272,7 @@ fi
 
 ready=false
 for _attempt in $(seq 1 30); do
-	if kamal accessory exec whatsapp-baileys --reuse \
-		"node /app/packages/whatsapp-baileys-sidecar/dist/healthcheck.js" >/dev/null 2>&1; then
+	if sidecar_healthcheck; then
 		ready=true
 		break
 	fi
@@ -236,20 +280,14 @@ for _attempt in $(seq 1 30); do
 done
 [[ "${ready}" == true ]] || { echo "WhatsApp sidecar failed readiness" >&2; exit 1; }
 
-if [[ "${sidecar_needs_reboot}" == true ]]; then
-	postgres_output="$(kamal accessory exec postgres --reuse \
-		"psql -U clawdi -d clawdi -Atqc \"SELECT id::text FROM channel_accounts WHERE provider = 'whatsapp' AND visibility = 'public' AND user_id IS NULL AND status = 'active' AND archived_at IS NULL AND config->>'connection_mode' = 'baileys_managed' AND config->>'phone_number' ~ '^[1-9][0-9]{6,14}$' ORDER BY id\"")"
-	managed_session_ids="$(printf '%s\n' "${postgres_output}" | grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}' | sort -u || true)"
-	for session_id in ${managed_session_ids}; do
-		recovered=false
-		for _attempt in $(seq 1 30); do
-			if kamal accessory exec whatsapp-baileys --reuse \
-				"node /app/packages/whatsapp-baileys-sidecar/dist/healthcheck.js ${session_id}" >/dev/null 2>&1; then
-				recovered=true
-				break
-			fi
-			sleep 2
-		done
-		[[ "${recovered}" == true ]] || { echo "Managed WhatsApp session failed post-restart recovery: ${session_id}" >&2; exit 1; }
+for session_id in "${recovery_session_ids[@]}"; do
+	recovered=false
+	for _attempt in $(seq 1 30); do
+		if sidecar_healthcheck "${session_id}"; then
+			recovered=true
+			break
+		fi
+		sleep 2
 	done
-fi
+	[[ "${recovered}" == true ]] || { echo "Managed WhatsApp session failed post-restart recovery: ${session_id}" >&2; exit 1; }
+done
