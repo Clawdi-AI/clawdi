@@ -46,20 +46,27 @@ test("uses the tightest visible ancestor limit rather than host RAM", () => {
 
 test("renders continue policy and the official Hermes memory control", () => {
 	expect(platformOomProtectionLines()).toContain("OOMPolicy=continue");
+	expect(platformOomProtectionLines()).toContain("MemoryAccounting=yes");
 	expect(platformOomProtectionLines().join("\n")).not.toContain("OOMScoreAdjust");
 	for (const gib of [4, 8, 16]) {
 		const lines = gatewayOomProtectionLines("hermes", gib * GIB);
 		expect(lines).toContain("OOMPolicy=continue");
+		expect(lines).toContain("MemoryAccounting=yes");
 		expect(lines).toContain(`Environment=TERMINAL_LOCAL_MEMORY_MAX_MB=${gib * 512}`);
 		expect(lines.join("\n")).not.toContain("OOMScoreAdjust");
 	}
-	expect(gatewayOomProtectionLines("openclaw", 4 * GIB).join("\n")).not.toContain("Environment=");
+	const openclaw = gatewayOomProtectionLines("openclaw", 4 * GIB);
+	expect(openclaw).toContain("MemoryAccounting=yes");
+	expect(openclaw.join("\n")).not.toContain("Environment=");
 });
 
 test("excludes only recognized Clawdi policy blocks and preserves all other bytes", () => {
 	const original = "[Service]\nExecStart=/bin/sleep 30\n";
 	const policy = gatewayOomProtectionLines("hermes", 4 * GIB).join("\n");
 	expect(withoutOomProtection(`${original}${policy}\n`)).toBe(original);
+	expect(withoutOomProtection(`${original}${policy.replace("MemoryAccounting=yes\n", "")}\n`)).toBe(
+		original,
+	);
 	for (const mutation of ["OOMPolicy=kill", "MemoryHigh=3G"]) {
 		expect(
 			withoutOomProtection(`${original}${policy.replace("OOMPolicy=continue", mutation)}\n`),
@@ -227,7 +234,7 @@ while True:
     time.sleep(1)
 `,
 		);
-		const definition = `${GENERATED_RUNTIME_SYSTEMD_FILE_HEADER}\n[Service]\nType=notify\nNotifyAccess=main\nTimeoutStartSec=12\nExecStart=/usr/bin/python3 ${fixture}\nMemoryMax=144M\nMemorySwapMax=0\nOOMPolicy=stop\n[Install]\nWantedBy=multi-user.target\n`;
+		const definition = `${GENERATED_RUNTIME_SYSTEMD_FILE_HEADER}\n[Service]\nType=notify\nNotifyAccess=main\nTimeoutStartSec=12\nExecStart=/usr/bin/python3 ${fixture}\nMemoryMax=144M\nMemorySwapMax=0\nMemoryAccounting=no\nOOMPolicy=stop\n[Install]\nWantedBy=multi-user.target\n`;
 		writeFileSync(unitPath, definition);
 		const paths = {
 			...getRuntimePaths({ mode: "local" }),
@@ -274,8 +281,31 @@ while True:
 			).toBe(true);
 			expect(show("MainPID")).toBe(pid);
 			expect(show("OOMPolicy")).toBe("continue");
-			const cg = join("/sys/fs/cgroup", show("ControlGroup"));
-			expect(readFileSync(join(cg, "memory.oom.group"), "utf8").trim()).toBe("0");
+			expect(show("MemoryAccounting")).toBe("yes");
+			const cgroupRoot = "/sys/fs/cgroup";
+			const cg = join(cgroupRoot, show("ControlGroup"));
+			const oomGroup = join(cg, "memory.oom.group");
+			if (!existsSync(oomGroup)) {
+				const status = run([
+					"show",
+					unit,
+					"--property=ActiveState,SubState,Result,MainPID,ControlGroup,MemoryAccounting,MemoryMax",
+				]);
+				const controllerState = [cgroupRoot, dirname(cg)].map((dir) => {
+					const controllers = join(dir, "cgroup.controllers");
+					const subtree = join(dir, "cgroup.subtree_control");
+					const available = existsSync(controllers)
+						? readFileSync(controllers, "utf8").trim()
+						: "(missing)";
+					const enabled = existsSync(subtree) ? readFileSync(subtree, "utf8").trim() : "(missing)";
+					return `${dir}: controllers=[${available}], subtree_control=[${enabled}]`;
+				});
+				throw new Error(
+					`OOM proof requires an active cgroup v2 memory controller at ${cg} (missing ${oomGroup}).\n${status}\n${controllerState.join("\n")}\nTest driver cgroup: ${readFileSync("/proc/self/cgroup", "utf8").trim()}`,
+				);
+			}
+			expect(readFileSync(oomGroup, "utf8").trim()).toBe("0");
+			expect(readFileSync(join(cg, "memory.max"), "utf8").trim()).toBe(String(144 * 1024 ** 2));
 			// Type=notify keeps Python imports/resident allocation outside the
 			// child OOM deadline, including startup held at the readiness gate.
 			const oomKills = () =>

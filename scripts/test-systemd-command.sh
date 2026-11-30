@@ -27,6 +27,11 @@ timeout --kill-after=15s 30s docker run --detach --privileged --cgroupns=private
 	--tmpfs /run --tmpfs /run/lock --tmpfs /tmp:exec \
 	--workdir /work "$image" >/dev/null
 timeout --kill-after=15s 30s docker exec "$container" timeout 20 bash -c '
+	controllers="$(cat /sys/fs/cgroup/cgroup.controllers)" || controllers="unavailable"
+	if [[ " $controllers " != *" memory "* ]]; then
+		printf "runtime-systemd requires Docker to delegate the cgroup v2 memory controller to the fixture. Available controllers: [%s]\n" "$controllers" >&2
+		exit 1
+	fi
 	until systemctl show --property=Version >/dev/null 2>&1; do sleep 0.1; done
 '
 # Never mount the unfiltered checkout in the privileged fixture. Native command
@@ -44,7 +49,11 @@ timeout --kill-after=15s 120s tar -C "$repo_root" \
 	--exclude='./backend/data' --exclude=tmp --exclude='*.log' --exclude='*.tsbuildinfo' \
 	--exclude='.component-tools.*' --exclude='.provider-recovery-baseline.*' \
 	-cf - . | timeout --kill-after=15s 120s docker exec --interactive "$container" tar -C /work -xf -
-timeout --kill-after=15s 930s docker exec "$container" timeout 900 bash -euo pipefail -c '
+# A docker exec process in the container cgroup root can prevent systemd
+# from enabling domain controllers for its child cgroups.
+timeout --kill-after=15s 930s docker exec "$container" \
+	systemd-run --scope --quiet --unit=clawdi-systemd-command-tests --property=TasksMax=256 \
+	timeout 900 bash -euo pipefail -c '
 	cd /work
 	bun install --frozen-lockfile --ignore-scripts --network-concurrency=16
 	package_root=/work/packages/cli

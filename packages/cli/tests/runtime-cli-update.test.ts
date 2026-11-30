@@ -29,6 +29,8 @@ import {
 	rollbackPendingRuntimeCliUpgrade,
 } from "../src/runtime/cli-update";
 
+import { withoutOomProtection } from "../src/runtime/oom-protection";
+
 import { getRuntimePaths } from "../src/runtime/paths";
 
 import { readSystemdUnitSnapshot } from "../src/runtime/systemd-transaction";
@@ -79,7 +81,6 @@ installRuntimeTestHooks();
 
 describe("runtime manifest datasource", () => {
 	it("hands off a CLI update from a 0.14.101 receipt without restarting a tenant", async () => {
-		const withOom = false;
 		const home = join(root, "home", "clawdi");
 		const state = join(root, "var", "lib", "clawdi");
 		const run = join(root, "run", "clawdi");
@@ -212,15 +213,11 @@ chmod +x "$prefix/bin/clawdi"
 				`${gatewayUnit}.d`,
 				"10-clawdi-hosted.conf",
 			);
-			if (!withOom) {
-				writeFileSync(
-					gatewayDropIn,
-					readFileSync(gatewayDropIn, "utf8").replace(
-						"# ClawdiOOMProtection=v1\nOOMPolicy=continue\n# EndClawdiOOMProtection\n",
-						"",
-					),
-				);
-			}
+			const renderedDropIn = readFileSync(gatewayDropIn, "utf8");
+			expect(renderedDropIn).toContain("# ClawdiOOMProtection=v1");
+			const releasedDropIn = withoutOomProtection(renderedDropIn);
+			expect(releasedDropIn).not.toContain("# ClawdiOOMProtection");
+			writeFileSync(gatewayDropIn, releasedDropIn);
 			// Reproduce 0.14.101's full-byte receipt independently of the current reader.
 			const oldGatewayReceipt = createHash("sha256")
 				.update(
@@ -326,6 +323,7 @@ chmod +x "$prefix/bin/clawdi"
 				systemUnitsChanged: ["clawdi-daemon.service"],
 				userUnitsChanged: [],
 			});
+			expect(readFileSync(gatewayDropIn, "utf8")).toContain("MemoryAccounting=yes");
 			const completedAppliedState = readRuntimeAppliedState(paths);
 			expect(completedAppliedState).toMatchObject({
 				generation: 14,
