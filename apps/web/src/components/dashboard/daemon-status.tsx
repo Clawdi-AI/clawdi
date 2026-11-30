@@ -154,7 +154,6 @@ export function daemonSyncErrorHint(error: string | null | undefined, source: Da
 	if (error.includes("OpenClaw workspace resolution requires")) return "openclaw";
 	if (error.includes("Project Skills skipped due to local conflicts:")) return "local-conflicts";
 	if (
-		/\bskill [^\r\n]+ scan: ENOENT\b/.test(error) ||
 		/\bSkill [^\r\n]+ already exists in this Agent's Workspace\. Move or rename it\b/.test(error) ||
 		(isPermanentError(error) &&
 			(error.includes("session_origin_required") ||

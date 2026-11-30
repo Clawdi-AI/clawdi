@@ -89,9 +89,12 @@ Done: `scripts/test.sh cli tests/commands/uninstall.test.ts` exits 0 in the isol
 ## Self-managed background sync
 
 On macOS and Linux, `clawdi daemon install` saves a service PATH with the
-directories where the install-time shell finds executable `openclaw` and
-`node` commands, the CLI executable directory, and standard system and user
-bin directories.
+first eligible directories for `openclaw` and `node` from the install-time
+shell PATH, the CLI executable directory, and standard platform bin
+directories. It excludes the working directory, its descendants, and their
+symlink aliases. Running the installer from `$HOME` exempts those paths from
+that check. Linux also includes existing user bin directories, such as
+`~/.local/bin`.
 
 If OpenClaw workspace resolution fails after a CLI update or a change to your
 OpenClaw or Node installation, confirm that `openclaw agents list --json`

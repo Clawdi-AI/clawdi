@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { daemonSyncErrorHint } from "./daemon-status";
 
 test.each([
-	["skill sample scan: ENOENT: no such file or directory", "update"],
+	["skill sample scan: ENOENT: no such file or directory", null],
 	[
 		'permanent: Skill "sample" already exists in this Agent\'s Workspace. Move or rename it before linking.',
 		"update",
