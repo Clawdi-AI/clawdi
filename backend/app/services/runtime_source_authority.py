@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import Nullable, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -103,7 +103,7 @@ async def load_persisted_runtime_source_authority(
         await db.execute(
             select(
                 AgentEnvironment.id,
-                HostedRuntimeState.environment_id,
+                Nullable(HostedRuntimeState.environment_id),
                 HostedRuntimeState.deployment_id,
                 HostedRuntimeState.instance_id,
                 HostedRuntimeState.source_revision,

@@ -23,7 +23,7 @@ from fastapi import (
     status,
 )
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError, field_validator
-from sqlalchemy import case, exists, func, or_, select, text, true, tuple_, update
+from sqlalchemy import Nullable, case, exists, func, or_, select, text, true, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1230,7 +1230,7 @@ async def get_environment_runtime_observed(
 
     row = (
         await db.execute(
-            select(AgentEnvironment, HostedRuntimeState)
+            select(AgentEnvironment, Nullable(HostedRuntimeState))
             .outerjoin(
                 HostedRuntimeState,
                 HostedRuntimeState.environment_id == AgentEnvironment.id,
@@ -2841,10 +2841,10 @@ async def list_sessions(
 
     base = select(
         Session,
-        AgentEnvironment.agent_type,
-        AgentEnvironment.display_name,
-        AgentEnvironment.default_name,
-        AgentEnvironment.machine_name,
+        Nullable(AgentEnvironment.agent_type),
+        Nullable(AgentEnvironment.display_name),
+        Nullable(AgentEnvironment.default_name),
+        Nullable(AgentEnvironment.machine_name),
         is_shared_subq,
     ).outerjoin(AgentEnvironment, Session.environment_id == AgentEnvironment.id)
     if search_matches is not None:
@@ -2967,7 +2967,12 @@ async def list_sessions(
         total = (
             await db.execute(select(func.count()).select_from(count_base.subquery()))
         ).scalar_one()
-        rows = (await db.execute(page_query)).all()
+        rows = [
+            (session, agent_type, display_name, default_name, machine_name, shared, None)
+            for session, agent_type, display_name, default_name, machine_name, shared in (
+                await db.execute(page_query)
+            ).all()
+        ]
     else:
         # The count and page both consume the materialized search CTE in one
         # statement, so PostgreSQL evaluates the expensive search only once.
@@ -2989,7 +2994,7 @@ async def list_sessions(
         result_rows = (
             await db.execute(
                 select(
-                    page_session,
+                    Nullable(page_session),
                     page_rows.c.agent_type,
                     page_rows.c.display_name,
                     page_rows.c.default_name,
@@ -3006,45 +3011,54 @@ async def list_sessions(
             )
         ).all()
         total = result_rows[0].total
-        rows = [row[:-1] for row in result_rows if row[0] is not None]
-
-    items: list[SessionListItemResponse] = []
-    for row in rows:
-        search_match: SessionSearchMatchResponse | None = None
-        if q:
+        rows = [
             (
-                s,
+                session,
                 agent_type,
                 display_name,
                 default_name,
                 machine_name,
                 shared,
-                message_content,
-                message_role,
-                message_position,
-                message_revision,
-            ) = row
-            search_match = session_search_match_response(
-                s,
-                q,
-                content=message_content,
-                role=message_role,
-                position=message_position,
-                revision=message_revision,
+                session_search_match_response(
+                    session, q, content=content, role=role, position=position, revision=revision
+                ),
             )
-        else:
-            s, agent_type, display_name, default_name, machine_name, shared = row
-        items.append(
-            _session_to_response(
-                s,
-                agent_type=agent_type,
-                agent_display_name=display_name,
-                agent_default_name=default_name,
-                machine_name=machine_name,
-                is_shared=bool(shared),
-                search_match=search_match,
-            )
+            for (
+                session,
+                agent_type,
+                display_name,
+                default_name,
+                machine_name,
+                shared,
+                content,
+                role,
+                position,
+                revision,
+                _,
+            ) in result_rows
+            if session is not None and q
+        ]
+
+    items = [
+        _session_to_response(
+            session,
+            agent_type=agent_type,
+            agent_display_name=display_name,
+            agent_default_name=default_name,
+            machine_name=machine_name,
+            is_shared=bool(shared),
+            search_match=search_match,
         )
+        for (
+            session,
+            agent_type,
+            display_name,
+            default_name,
+            machine_name,
+            shared,
+            search_match,
+        ) in rows
+    ]
 
     return Paginated[SessionListItemResponse](
         items=items,

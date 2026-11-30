@@ -3372,7 +3372,7 @@ async def consume_pending_inbound_messages_for_bindings(
 def _offline_agent_observations(
     *,
     now: datetime,
-    environment_ids: Select[tuple[UUID]] | None = None,
+    environment_ids: Select[UUID] | None = None,
 ) -> Subquery:
     """Only Agents with observed boot sessions can be classified as offline."""
     freshness_deadline = func.max(V2RuntimeObservationHead.freshness_deadline).filter(

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, delete, exists, func, select, text
+from sqlalchemy import Nullable, Select, delete, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent_project_binding import AgentProjectBinding
@@ -61,7 +61,7 @@ def project_skill_context_binding():
     )
 
 
-def agent_project_skill_sources() -> Select[tuple[UUID, Skill]]:
+def agent_project_skill_sources() -> Select[UUID, Skill]:
     """One authorized source graph for manifests, downloads and desired inventory."""
     source_ids = (
         select(AgentProjectBinding.agent_id, Skill.id.label("skill_id"))
@@ -403,7 +403,7 @@ async def assert_agent_accepts_project_skills(
 
     row = (
         await db.execute(
-            select(AgentEnvironment, HostedRuntimeState)
+            select(AgentEnvironment, Nullable(HostedRuntimeState))
             .outerjoin(
                 HostedRuntimeState,
                 HostedRuntimeState.environment_id == AgentEnvironment.id,

@@ -1,6 +1,7 @@
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
+from sqlalchemy.engine import make_url
 
 from alembic import context
 from app.core.config import settings
@@ -32,7 +33,13 @@ from app.models import (  # noqa: F401 - register models
 from app.models.base import Base
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url.replace("+asyncpg", ""))
+database_url = make_url(settings.database_url)
+# SQLAlchemy 2.1 defaults to psycopg 3 for a bare postgresql URL.
+if database_url.drivername in {"postgresql", "postgresql+asyncpg"}:
+    database_url = database_url.set(drivername="postgresql+psycopg2")
+config.set_main_option(
+    "sqlalchemy.url", database_url.render_as_string(hide_password=False).replace("%", "%%")
+)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

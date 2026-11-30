@@ -538,13 +538,14 @@ def get_composio_client() -> AsyncComposio:
             raise ComposioConfigurationError("Composio is not configured")
         from composio_client import AsyncComposio
 
+        auth = composio_client.ProjectAuth(settings.composio_api_key)
         if settings.composio_api_base_url:
             _client = AsyncComposio(
-                api_key=settings.composio_api_key,
+                auth=auth,
                 base_url=settings.composio_api_base_url.rstrip("/"),
             )
         else:
-            _client = AsyncComposio(api_key=settings.composio_api_key)
+            _client = AsyncComposio(auth=auth)
     return _client
 
 
@@ -1096,7 +1097,9 @@ async def _create_non_oauth_connection(
         alias=alias,
     )
     raw_result = await _call_generated_sdk(
-        client.connected_accounts.create(**request),
+        client.connected_accounts.create(
+            auth_config=request["auth_config"], connection=request["connection"]
+        ),
         credentials=credentials,
     )
     result = _normalize_sdk_response(raw_result, _ConnectedAccountCreateResponse)

@@ -27,7 +27,7 @@ async def test_session_maps_real_generated_sdk_errors(monkeypatch, status, kind)
 
     with HttpClient(
         provider="openai",
-        api_key="test",
+        auth=composio_client.ProjectAuth("test"),
         max_retries=0,
         http_client=httpx.Client(transport=httpx.MockTransport(handle)),
     ) as client:

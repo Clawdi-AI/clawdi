@@ -12,7 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials
-from sqlalchemy import exists, select
+from sqlalchemy import Nullable, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth import (
@@ -294,7 +294,7 @@ async def _render_legacy_bootstrap_manifest_snapshot(
     async with runtime_snapshot_session(session_factory=snapshot_sessions) as source_db:
         row = (
             await source_db.execute(
-                select(AgentEnvironment, HostedRuntimeState)
+                select(AgentEnvironment, Nullable(HostedRuntimeState))
                 .outerjoin(
                     HostedRuntimeState,
                     HostedRuntimeState.environment_id == AgentEnvironment.id,
@@ -516,7 +516,7 @@ async def _connected_agent(
     )
     row = (
         await db.execute(
-            select(AgentEnvironment, HostedRuntimeState, has_environment_bound_key)
+            select(AgentEnvironment, Nullable(HostedRuntimeState), has_environment_bound_key)
             .outerjoin(
                 HostedRuntimeState,
                 HostedRuntimeState.environment_id == AgentEnvironment.id,

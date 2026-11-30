@@ -119,7 +119,7 @@ EXPECTED_CONFIG = {
     "include": OWNED_INCLUDE,
     "strict": list(STRICT_PRODUCTION_FILES),
 }
-EXPECTED_VERSION = "1.39.10"
+EXPECTED_VERSION = "1.40.2"
 INVENTORY_AREAS = ("app", "tests", "scripts", "alembic")
 PRODUCTION_PATHSPEC = ":(top,glob)backend/app/**/*.py"
 

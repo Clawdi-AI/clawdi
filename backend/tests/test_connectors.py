@@ -922,7 +922,7 @@ async def test_catalog_reads_complete_custom_auth_index_with_upstream_page_cap(
     monkeypatch: pytest.MonkeyPatch,
     oversize: bool,
 ) -> None:
-    from composio_client import AsyncComposio
+    from composio_client import AsyncComposio, ProjectAuth
     from composio_client.types.auth_config_list_response import AuthConfigListResponse
 
     # The encoded value exceeds the budget even though its character count does not.
@@ -1001,7 +1001,7 @@ async def test_catalog_reads_complete_custom_auth_index_with_upstream_page_cap(
     )
     monkeypatch.setattr(composio, "_toolkits_cache_at", datetime.now(UTC))
     async with AsyncComposio(
-        api_key="isolated-test",
+        auth=ProjectAuth("isolated-test"),
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
         max_retries=0,
     ) as client:
@@ -1642,7 +1642,7 @@ def test_connected_account_display_uses_only_account_identity(data, state, expec
 
 async def test_close_composio_client_uses_public_sdk_lifecycles(monkeypatch):
     from composio import Composio
-    from composio_client import AsyncComposio
+    from composio_client import AsyncComposio, ProjectAuth
 
     session = composio.ComposioMcpSession(
         url="https://composio.test/mcp",
@@ -1663,7 +1663,7 @@ async def test_close_composio_client_uses_public_sdk_lifecycles(monkeypatch):
     monkeypatch.setattr(composio, "_tool_router_tools_cache", {})
     monkeypatch.setattr(composio, "_tool_router_tools_inflight", {})
     monkeypatch.setattr(composio, "list_tool_router_mcp_tools", pending_list)
-    composio._client = AsyncComposio(api_key="test-key")
+    composio._client = AsyncComposio(auth=ProjectAuth("test"))
     composio._sdk_client = Composio(api_key="test-key")
 
     waiter = asyncio.create_task(composio.get_tool_router_mcp_tools("close-user"))
@@ -1689,7 +1689,7 @@ async def test_alias_patch_uses_owned_account_and_returns_fresh_identity(
 ):
     import json
 
-    from composio_client import AsyncComposio
+    from composio_client import AsyncComposio, ProjectAuth
 
     account = {
         "id": "ca_gmail",
@@ -1720,7 +1720,8 @@ async def test_alias_patch_uses_owned_account_and_returns_fresh_identity(
         return httpx.Response(200, json=account)
 
     async with AsyncComposio(
-        api_key="test", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle))
+        auth=ProjectAuth("test"),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
     ) as sdk:
         monkeypatch.setattr(composio, "get_composio_client", lambda: sdk)
         monkeypatch.setattr(settings, "composio_api_key", "test")
@@ -1744,7 +1745,7 @@ async def test_alias_patch_uses_owned_account_and_returns_fresh_identity(
 
 @pytest.mark.parametrize("failure", ["status", "deadline", "cursor"])
 async def test_custom_auth_index_failure_fans_out_then_retries(monkeypatch, failure):
-    from composio_client import AsyncComposio
+    from composio_client import AsyncComposio, ProjectAuth
 
     calls = 0
     fail = True
@@ -1770,7 +1771,7 @@ async def test_custom_auth_index_failure_fans_out_then_retries(monkeypatch, fail
 
     monkeypatch.setattr(composio, "_CUSTOM_AUTH_CONFIG_INDEX_TIMEOUT_SECONDS", 0.5)
     async with AsyncComposio(
-        api_key="isolated-test",
+        auth=ProjectAuth("isolated-test"),
         max_retries=0,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
     ) as sdk:
@@ -1821,7 +1822,7 @@ async def test_custom_auth_index_failure_fans_out_then_retries(monkeypatch, fail
 
 @pytest.mark.parametrize("cancel", ["first", "second", "all", "shutdown"])
 async def test_custom_auth_index_waiter_cancellation_and_shutdown(monkeypatch, cancel):
-    from composio_client import AsyncComposio
+    from composio_client import AsyncComposio, ProjectAuth
 
     started = asyncio.Event()
     joined = asyncio.Event()
@@ -1845,7 +1846,7 @@ async def test_custom_auth_index_waiter_cancellation_and_shutdown(monkeypatch, c
         return httpx.Response(200, json={"items": [], "next_cursor": None if cursor else "next"})
 
     async with AsyncComposio(
-        api_key="isolated-test",
+        auth=ProjectAuth("isolated-test"),
         max_retries=0,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
     ) as sdk:
@@ -1904,7 +1905,7 @@ async def test_custom_auth_index_waiter_cancellation_and_shutdown(monkeypatch, c
 
 @pytest.mark.parametrize("first_fails", [False, True])
 async def test_custom_auth_index_coverage_tracks_full_catalog_not_search(monkeypatch, first_fails):
-    from composio_client import AsyncComposio
+    from composio_client import AsyncComposio, ProjectAuth
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -1951,7 +1952,7 @@ async def test_custom_auth_index_coverage_tracks_full_catalog_not_search(monkeyp
     monkeypatch.setattr(composio, "_toolkits_cache", catalog(["alpha", "beta"]))
     monkeypatch.setattr(composio, "_toolkits_cache_at", datetime.now(UTC))
     async with AsyncComposio(
-        api_key="isolated-test",
+        auth=ProjectAuth("isolated-test"),
         max_retries=0,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
     ) as sdk:
@@ -2013,13 +2014,13 @@ async def test_custom_auth_index_coverage_tracks_full_catalog_not_search(monkeyp
     ],
 )
 async def test_custom_auth_index_empty_or_malformed_scope_never_fetches(scope):
-    from composio_client import AsyncComposio
+    from composio_client import AsyncComposio, ProjectAuth
 
     def handle(request):
         pytest.fail("Empty or malformed scope must not trigger an unfiltered request")
 
     async with AsyncComposio(
-        api_key="isolated-test",
+        auth=ProjectAuth("isolated-test"),
         max_retries=0,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
     ) as sdk:

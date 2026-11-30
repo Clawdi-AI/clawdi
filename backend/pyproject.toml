@@ -6,8 +6,8 @@ dependencies = [
     "anyio>=4.15.1",
     "fastapi>=0.143.0",
     "uvicorn[standard]>=0.54.0",
-    "sqlalchemy[asyncio]>=2.0",
-    "asyncpg==0.31.0",
+    "sqlalchemy[asyncio]>=2.1.9",
+    "asyncpg==0.32.0",
     "alembic>=1.20.0",
     "pydantic-settings>=2.14.0",
     "pyjwt[crypto]==2.15.1",
@@ -15,7 +15,7 @@ dependencies = [
     # SafePublicHttpClient relies on request extension forwarding and
     # sni_hostname handling verified in these exact paired releases.
     "httpcore==1.0.9",
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "httpx2>=2.13.1,<3.0.0",
     "idna>=3.20",
     "python-multipart>=0.0.20",
@@ -24,27 +24,25 @@ dependencies = [
     "pgvector>=0.5.1",
     "openai>=3.28.0",
     "fastembed>=0.9.0",
-    "sentry-sdk[fastapi]==2.71.0",
-    # https://pypi.org/pypi/websockets/17.0.1/json
-    "websockets==17.2",
+    "sentry-sdk==3.0.2",
+    "websockets==17.4",
     "zstandard>=0.25.0",
     "pyyaml>=6.0",
-    # Keep the published pair exact: PyPI composio 0.21.1 metadata pins
-    # composio-client 1.43.0. https://pypi.org/pypi/composio/0.21.1/json
-    "composio==0.21.1",
-    "composio-client==1.43.0",
+    # Keep the published pair exact: PyPI composio 0.35.0 metadata pins
+    # composio-client 2.1.36. https://pypi.org/pypi/composio/0.35.0/json
+    "composio==0.35.0",
+    "composio-client==2.1.36",
     # Official Streamable HTTP client lifecycle for Composio Tool Router.
     "mcp==2.3.0",
     "prometheus-client>=0.25.0",
-    # Same official SDK version already resolved by the optional Mem0 integration.
-    "posthog==7.67.0",
+    "posthog==8.4.3",
     # Keep the runtime and generated typing distributions on their latest
-    # common public patch. https://pypi.org/pypi/boto3/1.43.67/json
-    "boto3==1.43.67",
-    "botocore==1.43.67",
+    # common public patch. https://pypi.org/pypi/boto3/1.43.126/json
+    "boto3==1.43.126",
+    "botocore==1.43.126",
     "xeddsa==1.2.0",
     # ZoneInfo fallback for slim production images without system zoneinfo.
-    "tzdata==2026.5",
+    "tzdata==2026.6",
 ]
 
 [project.optional-dependencies]
@@ -57,15 +55,15 @@ dependencies = [
 # back to the builtin provider with a warning when the import
 # fails — so this extra controls whether mem0 is *available*,
 # not whether memories work at all.
-mem0 = ["mem0ai==2.0.18"]
+mem0 = ["mem0ai==2.2.1"]
 
 [dependency-groups]
 dev = [
-    "basedpyright==1.39.10",
+    "basedpyright==1.40.2",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     # Directly exercised by the native-DNS executor-contention regression.
-    "uvloop==0.22.1",
+    "uvloop==0.23.0",
     "aiosqlite>=0.20",
     "ruff>=0.17.0",
     # Catch "import declared in code but not in deps" drift —
@@ -75,12 +73,13 @@ dev = [
     # Generated from boto3/botocore service models and pinned to the runtime
     # SDK line. The full bundle resolves every generated client overload for
     # strict Pyright consumers; the base stubs own boto3's public surface.
-    "boto3-stubs==1.43.67",
-    "boto3-stubs-full==1.43.67",
-    "botocore-stubs==1.43.67",
-    # Public annotations for the pinned asyncpg 0.31 runtime contract.
-    "asyncpg-stubs==0.31.3",
-    "types-pyyaml==6.0.12.20260906",
+    "boto3-stubs==1.43.126",
+    "boto3-stubs-full==1.43.126",
+    "botocore-stubs==1.43.126",
+    # Public annotations for the pinned asyncpg 0.32 runtime contract.
+    "asyncpg-stubs==0.32.0",
+    # Newer stubs require _typeshed.FloatInt, absent from basedpyright 1.40.2.
+    "types-pyyaml==6.0.12.20261113",
 ]
 
 [tool.basedpyright]

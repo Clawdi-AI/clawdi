@@ -1,4 +1,4 @@
-"""Upstream reproducer: close(timeout) must cover cancellation acknowledgement."""
+"""Regression test for the asyncpg close timeout during cancellation."""
 
 import asyncio
 from contextlib import asynccontextmanager
@@ -47,14 +47,7 @@ async def _paused_tcp_proxy(host: str, port: int):
             await asyncio.wait_for(asyncio.gather(*tuple(tasks)), timeout=5)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="asyncpg 0.31.0 applies close timeout only after unbounded cancellation waits",
-)
 async def test_asyncpg_close_timeout_covers_stalled_cancellation(engine):
-    # This is an unresolved upstream contract, not a guarantee of the SSE fix.
-    # See asyncpg v0.31.0 asyncpg/protocol/protocol.pyx: Protocol.close().
     url = engine.url.set(drivername="postgresql")
     if url.host is None:
         pytest.skip("The TCP stall reproducer requires a TCP PostgreSQL URL")

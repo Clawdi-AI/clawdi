@@ -20,7 +20,7 @@ from starlette.exceptions import HTTPException
 from app.core.config import settings
 
 if TYPE_CHECKING:
-    from sentry_sdk.types import Breadcrumb, Event, Hint
+    from sentry_sdk.types import Breadcrumb, Event, Hint, SpanJSON
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +54,7 @@ def init_sentry() -> None:
     try:
         import sentry_sdk
         from sentry_sdk.integrations.fastapi import FastApiIntegration
+        from sentry_sdk.integrations.logging import LoggingIntegration
         from sentry_sdk.integrations.starlette import StarletteIntegration
     except ImportError:
         logger.warning("SENTRY_DSN is set but sentry-sdk is not installed — skipping init.")
@@ -64,16 +65,34 @@ def init_sentry() -> None:
         environment=settings.sentry_environment or settings.environment,
         release=settings.sentry_release or None,
         traces_sample_rate=settings.sentry_traces_sample_rate,
-        send_default_pii=False,
-        max_request_body_size="never",
-        include_local_variables=False,
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "stack_frame_variables": False,
+            "graphql": {"document": False, "variables": False},
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+            "database_query_data": False,
+            "queues": False,
+            "http_headers": {
+                "request": {
+                    "mode": "denylist",
+                    "terms": ["forwarded", "-ip", "remote-", "via", "-user"],
+                },
+            },
+            "cookies": {"mode": "off"},
+            "url_query_params": {"mode": "off"},
+        },
         integrations=[
             FastApiIntegration(),
             StarletteIntegration(),
+            LoggingIntegration(
+                breadcrumb_level=logging.INFO, level=None, event_level=logging.ERROR
+            ),
         ],
         before_send=_before_send,
         before_breadcrumb=_before_breadcrumb,
-        before_send_transaction=_before_send_transaction,
+        before_send_span=_before_send_span,
     )
 
 
@@ -88,7 +107,7 @@ def _before_breadcrumb(breadcrumb: Breadcrumb, hint: Hint) -> Breadcrumb:
     data = breadcrumb.get("data")
     if data is not None:
         data = cast(dict[str, object], data)
-        for key in ("url",):
+        for key in ("url", "url.full"):
             value = data.get(key)
             if isinstance(value, str):
                 data[key] = _redact_telegram_bot_path(value)
@@ -98,23 +117,15 @@ def _before_breadcrumb(breadcrumb: Breadcrumb, hint: Hint) -> Breadcrumb:
     return breadcrumb
 
 
-def _before_send_transaction(event: Event, hint: Hint) -> Event:
-    transaction = event.get("transaction")
-    if isinstance(transaction, str):
-        event["transaction"] = _redact_telegram_bot_path(transaction)
-    spans = event.get("spans")
-    if isinstance(spans, list):
-        for span in spans:
-            description = span.get("description")
-            if isinstance(description, str):
-                span["description"] = _redact_telegram_bot_path(description)
-            data = span.get("data")
-            if data is not None:
-                data = cast(dict[str, object], data)
-                url = data.get("url")
-                if isinstance(url, str):
-                    data["url"] = _redact_telegram_bot_path(url)
-    return event
+def _before_send_span(span: SpanJSON, hint: Hint) -> SpanJSON:
+    span["name"] = _redact_telegram_bot_path(span["name"])
+    if "attributes" in span:
+        attributes = span["attributes"]
+        for key in ("url.full", "url.path"):
+            url = attributes.get(key)
+            if isinstance(url, str):
+                attributes[key] = _redact_telegram_bot_path(url)
+    return span
 
 
 def _before_send(event: Event, hint: Hint) -> Event | None:
@@ -139,16 +150,19 @@ def _is_provider_transport_failure(hint: Hint) -> bool:
     )
 
 
-def _scrub(obj: object) -> None:
+def _scrub(obj: object) -> object:
+    if isinstance(obj, str):
+        return _redact_telegram_bot_path(obj)
     if _is_object_dict(obj):
         for key, value in list(obj.items()):
             if _is_sensitive_key(key):
                 obj[key] = "[redacted]"
             else:
-                _scrub(value)
+                obj[key] = _scrub(value)
     elif _is_object_list(obj):
-        for item in obj:
-            _scrub(item)
+        for index, item in enumerate(obj):
+            obj[index] = _scrub(item)
+    return obj
 
 
 def _is_object_dict(value: object) -> TypeGuard[dict[object, object]]:

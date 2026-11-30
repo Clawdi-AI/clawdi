@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
-from composio_client import AsyncComposio
+from composio_client import AsyncComposio, ProjectAuth
 
 from app.core.auth import AuthContext
 from app.core.config import settings
@@ -38,7 +38,8 @@ def account(status="EXPIRED", scheme="OAUTH2", disabled=False):
 @asynccontextmanager
 async def client(monkeypatch, handler):
     async with AsyncComposio(
-        api_key="test", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        auth=ProjectAuth("test"),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     ) as sdk:
         monkeypatch.setattr(composio, "get_composio_client", lambda: sdk)
         monkeypatch.setattr(settings, "composio_api_key", "test")

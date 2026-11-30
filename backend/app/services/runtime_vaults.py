@@ -20,7 +20,7 @@ from app.services.vault_crypto import decrypt
 from app.services.vault_requests import exact_vault_reference
 
 
-def agent_vault_projects() -> Select[tuple[UUID, UUID, UUID]]:
+def agent_vault_projects() -> Select[UUID, UUID, UUID]:
     membership = exists().where(
         ProjectMembership.project_id == Project.id,
         ProjectMembership.member_user_id == AgentEnvironment.user_id,

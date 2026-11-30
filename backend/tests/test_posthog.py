@@ -108,7 +108,7 @@ def test_installed_sdk_outgoing_capture_has_only_clerk_identity_and_no_system_da
 
     import posthog as sdk
 
-    assert version("posthog") == "7.67.0"
+    assert version("posthog") == "8.4.3"
     outgoing = []
     enriched_keys = set()
     real_client = sdk.Posthog
@@ -139,13 +139,20 @@ def test_installed_sdk_outgoing_capture_has_only_clerk_identity_and_no_system_da
             event_key="agent",
             timestamp=timestamp,
         )
-        # v7.67.0 enriches captures with Python/OS context, but does not add $ip.
+        # The SDK enriches captures with Python/OS context.
         assert {"$python_runtime", "$python_version", "$os", "$os_version"} <= enriched_keys
         assert "$ip" not in enriched_keys
         assert len(outgoing) == 1
         payload = outgoing[0]
         assert payload["distinct_id"] == "user_clerk_fixture"
-        assert set(payload) == {"event", "distinct_id", "properties", "uuid", "timestamp"}
+        assert set(payload) == {
+            "event",
+            "distinct_id",
+            "properties",
+            "uuid",
+            "timestamp",
+            "options",
+        }
         assert payload["properties"] == {
             "source": "cloud",
             "schema_version": 1,
@@ -153,7 +160,7 @@ def test_installed_sdk_outgoing_capture_has_only_clerk_identity_and_no_system_da
                 posthog.event_insert_id("agent_connected", "user_clerk_fixture", "agent")
             ),
             "$lib": "posthog-python",
-            "$lib_version": "7.67.0",
+            "$lib_version": "8.4.3",
             "$geoip_disable": True,
             "$is_server": True,
         }
