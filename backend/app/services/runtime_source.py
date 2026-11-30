@@ -10,7 +10,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
-from sqlalchemy import select
+from sqlalchemy import Nullable, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -192,9 +192,9 @@ async def load_runtime_source_batch(
         await db.execute(
             select(
                 AgentEnvironment,
-                HostedRuntimeState,
-                HostedRuntimeConfigObservation,
-                AgentPluginInstallation,
+                Nullable(HostedRuntimeState),
+                Nullable(HostedRuntimeConfigObservation),
+                Nullable(AgentPluginInstallation),
             )
             .outerjoin(HostedRuntimeState, HostedRuntimeState.environment_id == AgentEnvironment.id)
             .outerjoin(

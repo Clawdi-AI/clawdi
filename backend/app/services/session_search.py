@@ -29,7 +29,7 @@ from sqlalchemy import (
     tuple_,
     update,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.selectable import Subquery
 
@@ -262,7 +262,7 @@ def best_session_message_matches(user_id: UUID, query: str) -> Subquery:
             ),
             Session.search_index_revision == active_search_revision,
         )
-        .distinct(candidates.c.session_id)
+        .ext(distinct_on(candidates.c.session_id))
         .order_by(
             candidates.c.session_id,
             candidates.c.score.desc(),

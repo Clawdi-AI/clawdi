@@ -4165,7 +4165,7 @@ async def test_runtime_manifest_requires_exact_v2_media_type(admin_client, db_se
     app.dependency_overrides.clear()
     assert missing_accept.status_code == 406
     assert missing_accept.headers["cache-control"] == "no-store"
-    assert missing_accept.headers["vary"] == "Accept"
+    assert missing_accept.headers["vary"] == "Accept, Origin"
     body = bundle.json()
     assert bundle.status_code == 200
     assert set(body) == {
@@ -4184,7 +4184,7 @@ async def test_runtime_manifest_requires_exact_v2_media_type(admin_client, db_se
     }
     assert bundle.headers["content-type"] == RUNTIME_BUNDLE_V2_MEDIA_TYPE
     assert bundle.headers["cache-control"] == "no-store, no-transform"
-    expected_vary = f"Accept, {RUNTIME_CAPABILITIES_HEADER}"
+    expected_vary = f"Accept, {RUNTIME_CAPABILITIES_HEADER}, Origin"
     assert bundle.headers["vary"] == expected_vary
     assert bundle.headers["etag"] == expected_runtime_bundle_v2_etag(body["sourceRevision"])
     assert bundle_not_modified.status_code == 304
@@ -4193,7 +4193,7 @@ async def test_runtime_manifest_requires_exact_v2_media_type(admin_client, db_se
     assert bundle_not_modified.headers["vary"] == expected_vary
     assert unsupported.status_code == 406
     assert unsupported.headers["cache-control"] == "no-store"
-    assert unsupported.headers["vary"] == "Accept"
+    assert unsupported.headers["vary"] == "Accept, Origin"
 
 
 @pytest.mark.asyncio
@@ -4671,7 +4671,7 @@ async def test_runtime_manifest_keeps_historical_reserved_plugin_inert(
     assert capable_client.json()["manifest"]["clawdiCli"]["packageSpec"] == state.cli_package_spec
     assert capable_not_modified.status_code == 304
     assert capable_not_modified.headers["etag"] == capable_client.headers["etag"]
-    assert capable_client.headers["vary"] == f"Accept, {RUNTIME_CAPABILITIES_HEADER}"
+    assert capable_client.headers["vary"] == f"Accept, {RUNTIME_CAPABILITIES_HEADER}, Origin"
 
 
 @pytest.mark.asyncio

@@ -4,13 +4,13 @@ import sys
 from pathlib import Path
 
 import httpx
-from sentry_sdk.types import Event, Hint
+from sentry_sdk.types import Event, Hint, SpanJSON
 from starlette.exceptions import HTTPException
 
 from app.core.sentry import (
     _before_breadcrumb,
     _before_send,
-    _before_send_transaction,
+    _before_send_span,
     _redact_telegram_bot_path,
 )
 
@@ -79,14 +79,18 @@ def test_sentry_redacts_telegram_bot_tokens_in_httpx_breadcrumbs_and_spans() -> 
             "other": "visible",
         },
     }
-    transaction = {
-        "transaction": "GET /bot123456:secret/getMe",
-        "spans": [
-            {
-                "description": "GET https://api.telegram.org/bot123456:secret/sendMessage",
-                "data": {"url": "https://api.telegram.org/file/bot123456:secret/document/file.pdf"},
-            }
-        ],
+    span: SpanJSON = {
+        "trace_id": "0" * 32,
+        "span_id": "0" * 16,
+        "name": "GET https://api.telegram.org/bot123456:secret/sendMessage",
+        "status": "ok",
+        "is_segment": True,
+        "start_timestamp": 1.0,
+        "attributes": {
+            "url.full": "https://api.telegram.org/file/bot123456:secret/document/file.pdf",
+            "url.path": "/file/bot123456:secret/document/file.pdf",
+            "sentry.op": "http.client",
+        },
     }
 
     assert _before_breadcrumb(breadcrumb, {}) == {
@@ -96,14 +100,12 @@ def test_sentry_redacts_telegram_bot_tokens_in_httpx_breadcrumbs_and_spans() -> 
             "other": "visible",
         },
     }
-    assert _before_send_transaction(transaction, {}) == {
-        "transaction": "GET /bot[redacted]/getMe",
-        "spans": [
-            {
-                "description": "GET https://api.telegram.org/bot[redacted]/sendMessage",
-                "data": {"url": "https://api.telegram.org/file/bot[redacted]/document/file.pdf"},
-            }
-        ],
+    assert _before_send_span(span, {}) is span
+    assert span["name"] == "GET https://api.telegram.org/bot[redacted]/sendMessage"
+    assert span["attributes"] == {
+        "url.full": "https://api.telegram.org/file/bot[redacted]/document/file.pdf",
+        "url.path": "/file/bot[redacted]/document/file.pdf",
+        "sentry.op": "http.client",
     }
     assert _redact_telegram_bot_path("https://example.test/bots/not-a-token/path") == (
         "https://example.test/bots/not-a-token/path"

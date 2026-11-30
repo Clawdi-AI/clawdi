@@ -35,7 +35,7 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse, Response
 from pydantic import JsonValue, TypeAdapter, ValidationError
-from sqlalchemy import and_, select
+from sqlalchemy import Nullable, and_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
@@ -2024,7 +2024,7 @@ async def _discord_gateway_authority(
     )
     rows = (
         await db.execute(
-            select(ChannelBinding, ChannelBindingAlias)
+            select(ChannelBinding, Nullable(ChannelBindingAlias))
             .join(ChannelAccount, ChannelAccount.id == ChannelBinding.account_id)
             .join(ChannelBotAgentLink, ChannelBotAgentLink.id == ChannelBinding.bot_agent_link_id)
             .outerjoin(

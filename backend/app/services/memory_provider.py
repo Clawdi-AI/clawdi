@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from pydantic import BaseModel, JsonValue
-from sqlalchemy import select, text
+from sqlalchemy import Float, select, text, type_coerce
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -207,12 +207,12 @@ class BuiltinProvider:
         limit: int,
         category: str | None,
         max_distance: float,
-    ) -> Sequence[Row[tuple[Memory, float]]]:
+    ) -> Sequence[Row[Memory, float]]:
         # pgvector applies ordinary WHERE filters after an approximate HNSW
         # scan. Iterative scans keep expanding until the tenant/category
         # predicate has enough rows, while preserving exact distance order.
         await self.db.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
-        distance = Memory.embedding.cosine_distance(q_vec)
+        distance = type_coerce(Memory.embedding.cosine_distance(q_vec), Float)
         stmt = (
             select(Memory, distance.label("distance"))
             .where(

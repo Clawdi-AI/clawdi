@@ -309,8 +309,8 @@ class SafePublicHttpClient:
             follow_redirects=False,
             trust_env=False,
         ) as client:
-            # HTTPX 0.28.1 forwards request extensions unchanged to HTTPCore:
-            # https://github.com/encode/httpx/blob/26d48e0634e6ee9cdc0533996db289ce4b430177/httpx/_transports/default.py#L381-L394
+            # HTTPX 0.29.0 forwards request extensions unchanged to HTTPCore:
+            # https://github.com/encode/httpx/blob/0.29.0/httpx/_transports/default.py#L381-L394
             # HTTPCore 1.0.9 connects to the URL host but uses sni_hostname for TLS:
             # https://github.com/encode/httpcore/blob/98209758cc14e1a5f966fe1dfdc1064b94055d8c/httpcore/_async/connection.py#L105-L156
             async with client.stream(

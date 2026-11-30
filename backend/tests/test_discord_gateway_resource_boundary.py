@@ -101,6 +101,12 @@ async def engine(engine):
                     "(LIKE public.channel_accounts INCLUDING ALL)"
                 )
             )
+            await connection.execute(
+                text(
+                    f"CREATE TABLE {quoted_schema}.channel_account_runtime_markers "
+                    "(LIKE public.channel_account_runtime_markers INCLUDING ALL)"
+                )
+            )
         yield engine.execution_options(schema_translate_map={None: schema})
     finally:
         async with engine.begin() as connection:

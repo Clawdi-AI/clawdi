@@ -90,7 +90,7 @@ async def test_pinned_memory_client_public_http_contract(
         assert await provider.update(USER_ID, "owned-memory", "Updated memory") is True
         assert await provider.delete(USER_ID, "owned-memory") is True
 
-    assert version("mem0ai") == "2.0.18"
+    assert version("mem0ai") == "2.2.1"
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", "/v1/ping/"),
         ("POST", "/v3/memories/add/"),
