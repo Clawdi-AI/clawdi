@@ -44,7 +44,7 @@ _SENSITIVE_KEYS = {
     "vault_encryption_key",
 }
 _SENSITIVE_SUFFIXES = ("_token", "_secret", "_password", "_api_key", "_key")
-_TELEGRAM_BOT_PATH_RE = re.compile(r"(?P<prefix>/file)?/bot[^/\s]+/")
+_TELEGRAM_BOT_PATH_RE = re.compile(r"/(?P<prefix>file/)?bot\d+:[A-Za-z0-9_-]+/")
 
 
 def init_sentry() -> None:
@@ -79,7 +79,7 @@ def init_sentry() -> None:
 
 def _redact_telegram_bot_path(value: str) -> str:
     return _TELEGRAM_BOT_PATH_RE.sub(
-        lambda match: f"{match.group('prefix') or ''}/bot[redacted]/",
+        lambda match: f"/{match.group('prefix') or ''}bot[redacted]/",
         value,
     )
 

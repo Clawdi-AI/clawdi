@@ -7,7 +7,12 @@ import httpx
 from sentry_sdk.types import Event, Hint
 from starlette.exceptions import HTTPException
 
-from app.core.sentry import _before_breadcrumb, _before_send, _before_send_transaction
+from app.core.sentry import (
+    _before_breadcrumb,
+    _before_send,
+    _before_send_transaction,
+    _redact_telegram_bot_path,
+)
 
 
 def test_scrub_event_redacts_nested_credentials_without_changing_shape() -> None:
@@ -100,6 +105,9 @@ def test_sentry_redacts_telegram_bot_tokens_in_httpx_breadcrumbs_and_spans() -> 
             }
         ],
     }
+    assert _redact_telegram_bot_path("https://example.test/bots/not-a-token/path") == (
+        "https://example.test/bots/not-a-token/path"
+    )
 
 
 def test_disabled_sentry_does_not_import_sdk() -> None:

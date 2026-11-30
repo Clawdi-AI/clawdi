@@ -1625,8 +1625,8 @@
   "GET /v1/runtime/manifest": [
     [
       "app.core.database.get_runtime_manifest_sessions",
-      "app.routes.runtime._get_runtime_manifest_auth -> app.core.database.get_runtime_manifest_sessions",
-      "app.routes.runtime._get_runtime_manifest_auth -> app.routes.runtime._manifest_credential -> fastapi.security.http.HTTPBearer"
+      "app.routes.runtime._require_runtime_manifest_auth -> app.routes.runtime._get_runtime_manifest_auth -> app.core.database.get_runtime_manifest_sessions",
+      "app.routes.runtime._require_runtime_manifest_auth -> app.routes.runtime._get_runtime_manifest_auth -> app.routes.runtime._manifest_credential -> fastapi.security.http.HTTPBearer"
     ]
   ],
   "GET /v1/runtime/project-skill-archives/{agent_id}/{project_id}/{skill_id}/{content_hash}/{signature}/{skill_key}.tar.gz": [
@@ -2380,7 +2380,9 @@
     ]
   ],
   "POST /api/mcp/composio": [
-    []
+    [
+      "app.routes.mcp_bridge._get_mcp_bridge_session"
+    ]
   ],
   "POST /api/me/invitations/{invitation_id}/accept": [
     [
@@ -3030,7 +3032,9 @@
     ]
   ],
   "POST /v1/mcp/composio": [
-    []
+    [
+      "app.routes.mcp_bridge._get_mcp_bridge_session"
+    ]
   ],
   "POST /v1/me/invitations/{invitation_id}/accept": [
     [

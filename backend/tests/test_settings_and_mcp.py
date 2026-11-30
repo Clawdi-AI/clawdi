@@ -234,14 +234,14 @@ async def test_legacy_composio_bridge_rejects_missing_and_invalid_bearer_tokens(
 @pytest.mark.asyncio
 async def test_legacy_composio_bridge_revalidates_user_status(monkeypatch, db_session, seed_user):
     from app.core.config import settings
-    from app.core.database import get_session
     from app.models.principal_lifecycle import ClerkPrincipalSuspension
+    from app.routes import mcp_bridge
     from app.services.composio import create_mcp_bridge_token
 
     async def override_get_session():
         yield db_session
 
-    app.dependency_overrides[get_session] = override_get_session
+    app.dependency_overrides[mcp_bridge._get_mcp_bridge_session] = override_get_session
     monkeypatch.setattr(settings, "encryption_key", "test-encryption-key-at-least-32-bytes")
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
@@ -271,11 +271,45 @@ async def test_legacy_composio_bridge_revalidates_user_status(monkeypatch, db_se
 
 
 @pytest.mark.asyncio
+async def test_legacy_composio_bridge_rejects_terminated_user(monkeypatch, db_session, seed_user):
+    from app.core.config import settings
+    from app.models.principal_lifecycle import PrincipalLifecycle
+    from app.routes import mcp_bridge
+    from app.services.composio import create_mcp_bridge_token
+
+    async def override_get_session():
+        yield db_session
+
+    app.dependency_overrides[mcp_bridge._get_mcp_bridge_session] = override_get_session
+    monkeypatch.setattr(settings, "encryption_key", "test-encryption-key-at-least-32-bytes")
+    now = datetime.now(UTC)
+    db_session.add(
+        PrincipalLifecycle(
+            issuer="https://clerk.example.test",
+            subject=seed_user.clerk_id,
+            user_id=seed_user.id,
+            terminated_at=now,
+            next_cleanup_attempt_at=now,
+        )
+    )
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+        response = await ac.post(
+            "/v1/mcp/composio",
+            headers={"Authorization": f"Bearer {create_mcp_bridge_token(seed_user.clerk_id)}"},
+            json={"method": "tools/list"},
+        )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
 async def test_legacy_composio_bridge_rejects_unknown_methods_without_upstream_session(
     monkeypatch, db_session, seed_user
 ):
     from app.core.config import settings
-    from app.core.database import get_session
     from app.routes import mcp_bridge
     from app.services.composio import create_mcp_bridge_token
     from app.services.metrics import registry
@@ -289,7 +323,7 @@ async def test_legacy_composio_bridge_rejects_unknown_methods_without_upstream_s
     async def override_get_session():
         yield db_session
 
-    app.dependency_overrides[get_session] = override_get_session
+    app.dependency_overrides[mcp_bridge._get_mcp_bridge_session] = override_get_session
     token = create_mcp_bridge_token(seed_user.clerk_id)
     labels = {"kind": "mcp_bridge_token", "surface": "mcp_bridge"}
     before = registry.get_sample_value("clawdi_backend_authenticated_requests_total", labels) or 0
@@ -325,7 +359,6 @@ async def test_legacy_composio_aliases_bridge_tools_list_and_call(
     from mcp.types import CallToolResult, ListToolsResult
 
     from app.core.config import settings
-    from app.core.database import get_session
     from app.routes import mcp_bridge
     from app.services.composio import ComposioMcpSession, create_mcp_bridge_token
 
@@ -363,7 +396,7 @@ async def test_legacy_composio_aliases_bridge_tools_list_and_call(
     async def override_get_session():
         yield db_session
 
-    app.dependency_overrides[get_session] = override_get_session
+    app.dependency_overrides[mcp_bridge._get_mcp_bridge_session] = override_get_session
     token = create_mcp_bridge_token(seed_user.clerk_id)
     headers = {"Authorization": f"Bearer {token}"}
     transport = ASGITransport(app=app)

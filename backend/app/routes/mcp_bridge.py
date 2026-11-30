@@ -3,7 +3,7 @@
 import json
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal, Self
@@ -36,7 +36,7 @@ from app.core.auth import (
     require_auth_scopes,
     require_clerk_id,
 )
-from app.core.database import get_session
+from app.core.database import async_session_factory, get_session
 from app.core.project import project_ids_visible_to, resolve_default_write_project
 from app.core.query_utils import (
     SEARCH_QUERY_MAX_LENGTH,
@@ -806,12 +806,18 @@ async def _extract_legacy_mcp_user_id(request: Request, db: AsyncSession) -> str
     return user_id
 
 
+async def _get_mcp_bridge_session() -> AsyncGenerator[AsyncSession, None]:
+    """Open a short auth-only session before the upstream MCP call."""
+    async with async_session_factory() as db:
+        yield db
+
+
 # Deprecated compatibility bridge for legacy clients. Keep hidden from OpenAPI;
 # new clients authenticate normally and use POST /v1/mcp/clawdi.
 @router.post("/composio", include_in_schema=False)
 async def mcp_composio_post(
     request: Request,
-    db: AsyncSession = Depends(get_session),
+    db: AsyncSession = Depends(_get_mcp_bridge_session),
 ) -> JsonObject:
     record_pre_handler(request.scope)
     user_id = await _extract_legacy_mcp_user_id(request, db)
