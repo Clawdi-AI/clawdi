@@ -21,12 +21,15 @@ load_args=()
 if [[ "${DOCKER_BUILD_LOAD:-0}" == "1" ]]; then
 	load_args+=(--load)
 fi
-timeout --kill-after=15s 900s docker build --quiet --build-arg "BUN_VERSION=$bun_version" "${load_args[@]}" --target systemd --tag "$image" - < "$fixture" >/dev/null
-timeout --kill-after=15s 30s docker run --detach --privileged --cgroupns=private \
+printf 'Building the systemd test image\n'
+timeout --verbose --kill-after=15s 900s docker build --progress=plain --build-arg "BUN_VERSION=$bun_version" "${load_args[@]}" --target systemd --tag "$image" - < "$fixture"
+printf 'Starting the systemd test container\n'
+timeout --verbose --kill-after=15s 30s docker run --detach --privileged --cgroupns=private \
 	--cpus=2 --memory=2g --pids-limit=256 --name "$container" \
 	--tmpfs /run --tmpfs /run/lock --tmpfs /tmp:exec \
 	--workdir /work "$image" >/dev/null
-timeout --kill-after=15s 30s docker exec "$container" timeout 20 bash -c '
+printf 'Waiting for systemd in the test container\n'
+timeout --verbose --kill-after=15s 30s docker exec "$container" timeout --verbose 20 bash -c '
 	controllers="$(cat /sys/fs/cgroup/cgroup.controllers)" || controllers="unavailable"
 	if [[ " $controllers " != *" memory "* ]]; then
 		printf "runtime-systemd requires Docker to delegate the cgroup v2 memory controller to the fixture. Available controllers: [%s]\n" "$controllers" >&2
@@ -36,7 +39,8 @@ timeout --kill-after=15s 30s docker exec "$container" timeout 20 bash -c '
 '
 # Never mount the unfiltered checkout in the privileged fixture. Native command
 # checks need no environment examples, so exclude all .env variants as well.
-timeout --kill-after=15s 120s tar -C "$repo_root" \
+printf 'Copying repository inputs to the test container\n'
+timeout --verbose --kill-after=15s 120s tar -C "$repo_root" \
 	--exclude=.git --exclude=.paseo --exclude=.kamal \
 	--exclude=.ssh --exclude=.aws --exclude=.kube --exclude=.gnupg \
 	--exclude=.npmrc --exclude=.netrc --exclude=.clawdi.env \
@@ -48,15 +52,16 @@ timeout --kill-after=15s 120s tar -C "$repo_root" \
 	--exclude=dist --exclude=dist-native --exclude=dist-release \
 	--exclude='./backend/data' --exclude=tmp --exclude='*.log' --exclude='*.tsbuildinfo' \
 	--exclude='.component-tools.*' --exclude='.provider-recovery-baseline.*' \
-	-cf - . | timeout --kill-after=15s 120s docker exec --interactive "$container" tar -C /work -xf -
+	-cf - . | timeout --verbose --kill-after=15s 120s docker exec --interactive "$container" tar -C /work -xf -
 # A docker exec process in the container cgroup root can prevent systemd
 # from enabling domain controllers for its child cgroups.
-timeout --kill-after=15s 930s docker exec "$container" \
+printf 'Starting the systemd test scope\n'
+timeout --verbose --kill-after=15s 930s docker exec "$container" \
 	systemd-run --scope --quiet --unit=clawdi-systemd-command-tests --property=TasksMax=256 \
-	timeout 900 bash -euo pipefail -c '
+	timeout --verbose 900 bash -euo pipefail -c '
 	cd /work
+	printf "Installing workspace dependencies for the systemd tests\n"
 	bun install --frozen-lockfile --ignore-scripts --network-concurrency=16
-	package_root=/work/packages/cli
 	# Match the clean runner: subprocess-heavy files need separate Bun processes.
 	for test_file in packages/cli/src/runtime/systemd.test.ts packages/cli/src/runtime/oom-protection.test.ts packages/cli/src/adapters/openclaw-runtime-user.test.ts packages/cli/src/runtime/persisted-step-revisions.test.ts packages/cli/tests/runtime-warm-egress.test.ts packages/cli/tests/runtime-warm-openclaw.test.ts packages/cli/tests/runtime-anonymous-egress-native.test.ts packages/cli/tests/e2e/daemon-systemd-user.e2e.test.ts; do
 		CLAWDI_TEST_SYSTEMD_COMMAND=1 CLAWDI_TEST_OPENCLAW_REQUIRE_ROOT=1 timeout 60 bun test --isolate --max-concurrency=1 \
