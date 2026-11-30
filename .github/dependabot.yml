@@ -52,10 +52,21 @@ updates:
       - dependency-name: "basedpyright"
       - dependency-name: "composio"
       - dependency-name: "composio-client"
-      # SQLAlchemy 2.1 switches the default PostgreSQL driver to psycopg 3;
-      # that migration needs a human-owned PR.
-      - dependency-name: "sqlalchemy"
-        update-types: ["version-update:semver-minor"]
+
+  - package-ecosystem: "docker"
+    directories:
+      - "/backend"
+      - "/apps/mobile/compatibility"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

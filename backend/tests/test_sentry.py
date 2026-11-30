@@ -71,6 +71,40 @@ def test_before_send_drops_only_provider_transport_failures() -> None:
     assert _before_send({}, internal) == {}
 
 
+def test_sentry_redacts_telegram_bot_tokens_in_error_events() -> None:
+    event: Event = {
+        "level": "error",
+        "logentry": {
+            "message": "Failed POST /bot123456:fixture/sendMessage with status %s",
+            "formatted": "Failed POST /bot123456:fixture/sendMessage with status 500",
+            "params": [500, "https://api.telegram.org/bot123456:fixture/sendMessage"],
+        },
+        "exception": {
+            "values": [
+                {
+                    "type": "RuntimeError",
+                    "value": "Failed to download /file/bot123456:fixture/photos/file.jpg",
+                }
+            ]
+        },
+    }
+
+    assert _before_send(event, {}) is event
+    assert event["logentry"] == {
+        "message": "Failed POST /bot[redacted]/sendMessage with status %s",
+        "formatted": "Failed POST /bot[redacted]/sendMessage with status 500",
+        "params": [500, "https://api.telegram.org/bot[redacted]/sendMessage"],
+    }
+    assert event["exception"] == {
+        "values": [
+            {
+                "type": "RuntimeError",
+                "value": "Failed to download /file/bot[redacted]/photos/file.jpg",
+            }
+        ]
+    }
+
+
 def test_sentry_redacts_telegram_bot_tokens_in_httpx_breadcrumbs_and_spans() -> None:
     breadcrumb = {
         "message": "GET https://api.telegram.org/bot123456:secret/getMe",

@@ -150,16 +150,19 @@ def _is_provider_transport_failure(hint: Hint) -> bool:
     )
 
 
-def _scrub(obj: object) -> None:
+def _scrub(obj: object) -> object:
+    if isinstance(obj, str):
+        return _redact_telegram_bot_path(obj)
     if _is_object_dict(obj):
         for key, value in list(obj.items()):
             if _is_sensitive_key(key):
                 obj[key] = "[redacted]"
             else:
-                _scrub(value)
+                obj[key] = _scrub(value)
     elif _is_object_list(obj):
-        for item in obj:
-            _scrub(item)
+        for index, item in enumerate(obj):
+            obj[index] = _scrub(item)
+    return obj
 
 
 def _is_object_dict(value: object) -> TypeGuard[dict[object, object]]:
