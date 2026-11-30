@@ -954,6 +954,8 @@ Keep Sentry upload settings env-only: `SENTRY_ORG`, `SENTRY_PROJECT` and secret
 `SENTRY_AUTH_TOKEN`. For CI updates, configure the matching `SENTRY_ORG` and
 `SENTRY_PROJECT` GitHub variables and `SENTRY_AUTH_TOKEN` secret in the production
 GitHub Environment; EAS secret values are unavailable during Update.
+The upload step uses `https://sentry.io/` by default. Set the `SENTRY_URL`
+GitHub variable if the project uses another Sentry endpoint.
 
 `EXPO_PUBLIC_CLAWDI_ENV` is the sole environment source for validation and
 Sentry, including when updates are disabled and their channel is empty.

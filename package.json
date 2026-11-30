@@ -133,6 +133,9 @@
 			"katex": "0.18.11"
 		},
 		"protobufjs": "7.6.6",
+		"react-native-worklets": {
+			"@react-native/metro-config": "0.88.1"
+		},
 		"rehype-katex": {
 			"katex": "0.18.11"
 		},
