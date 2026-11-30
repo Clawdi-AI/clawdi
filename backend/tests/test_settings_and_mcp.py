@@ -232,8 +232,50 @@ async def test_legacy_composio_bridge_rejects_missing_and_invalid_bearer_tokens(
 
 
 @pytest.mark.asyncio
-async def test_legacy_composio_bridge_rejects_unknown_methods_without_upstream_session(monkeypatch):
+async def test_legacy_composio_bridge_revalidates_user_status(monkeypatch, db_session, seed_user):
     from app.core.config import settings
+    from app.core.database import get_session
+    from app.models.principal_lifecycle import ClerkPrincipalSuspension
+    from app.services.composio import create_mcp_bridge_token
+
+    async def override_get_session():
+        yield db_session
+
+    app.dependency_overrides[get_session] = override_get_session
+    monkeypatch.setattr(settings, "encryption_key", "test-encryption-key-at-least-32-bytes")
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+        missing = await ac.post(
+            "/v1/mcp/composio",
+            headers={"Authorization": f"Bearer {create_mcp_bridge_token('missing-user')}"},
+            json={"method": "tools/list"},
+        )
+        db_session.add(
+            ClerkPrincipalSuspension(
+                issuer="https://clerk.example.test",
+                subject=seed_user.clerk_id,
+                user_id=seed_user.id,
+                suspended_at=datetime.now(UTC),
+                reason="security review",
+            )
+        )
+        await db_session.flush()
+        suspended = await ac.post(
+            "/v1/mcp/composio",
+            headers={"Authorization": f"Bearer {create_mcp_bridge_token(seed_user.clerk_id)}"},
+            json={"method": "tools/list"},
+        )
+
+    assert missing.status_code == 401
+    assert suspended.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_legacy_composio_bridge_rejects_unknown_methods_without_upstream_session(
+    monkeypatch, db_session, seed_user
+):
+    from app.core.config import settings
+    from app.core.database import get_session
     from app.routes import mcp_bridge
     from app.services.composio import create_mcp_bridge_token
     from app.services.metrics import registry
@@ -243,7 +285,12 @@ async def test_legacy_composio_bridge_rejects_unknown_methods_without_upstream_s
 
     monkeypatch.setattr(settings, "encryption_key", "test-encryption-key-at-least-32-bytes")
     monkeypatch.setattr(mcp_bridge, "get_tool_router_mcp_session", unexpected_session)
-    token = create_mcp_bridge_token("clerk_user_123")
+
+    async def override_get_session():
+        yield db_session
+
+    app.dependency_overrides[get_session] = override_get_session
+    token = create_mcp_bridge_token(seed_user.clerk_id)
     labels = {"kind": "mcp_bridge_token", "surface": "mcp_bridge"}
     before = registry.get_sample_value("clawdi_backend_authenticated_requests_total", labels) or 0
     transport = ASGITransport(app=app)
@@ -272,10 +319,13 @@ async def test_legacy_composio_bridge_rejects_unknown_methods_without_upstream_s
 
 
 @pytest.mark.asyncio
-async def test_legacy_composio_aliases_bridge_tools_list_and_call(monkeypatch, tool_router_cache):
+async def test_legacy_composio_aliases_bridge_tools_list_and_call(
+    monkeypatch, tool_router_cache, db_session, seed_user
+):
     from mcp.types import CallToolResult, ListToolsResult
 
     from app.core.config import settings
+    from app.core.database import get_session
     from app.routes import mcp_bridge
     from app.services.composio import ComposioMcpSession, create_mcp_bridge_token
 
@@ -287,11 +337,11 @@ async def test_legacy_composio_aliases_bridge_tools_list_and_call(monkeypatch, t
         expires_at=datetime.now(UTC) + timedelta(minutes=30),
     )
 
-    sessions["clerk_user_123"] = [session]
+    sessions[seed_user.clerk_id] = [session]
 
     async def fake_list(value: ComposioMcpSession) -> ListToolsResult:
         assert value is session
-        seen.append(("list", "clerk_user_123"))
+        seen.append(("list", seed_user.clerk_id))
         return ListToolsResult.model_validate(
             {
                 "tools": [{"name": "COMPOSIO_SEARCH_TOOLS", "inputSchema": {"type": "object"}}],
@@ -309,7 +359,12 @@ async def test_legacy_composio_aliases_bridge_tools_list_and_call(monkeypatch, t
     monkeypatch.setattr(settings, "encryption_key", "test-encryption-key-at-least-32-bytes")
     monkeypatch.setattr(composio, "list_tool_router_mcp_tools", fake_list)
     monkeypatch.setattr(mcp_bridge, "call_tool_router_mcp_tool", fake_call)
-    token = create_mcp_bridge_token("clerk_user_123")
+
+    async def override_get_session():
+        yield db_session
+
+    app.dependency_overrides[get_session] = override_get_session
+    token = create_mcp_bridge_token(seed_user.clerk_id)
     headers = {"Authorization": f"Bearer {token}"}
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
@@ -337,9 +392,9 @@ async def test_legacy_composio_aliases_bridge_tools_list_and_call(monkeypatch, t
             assert called.json()["result"]["content"] == [{"type": "text", "text": "called"}]
             assert called.json()["result"]["isError"] is False
 
-    native_tools = await composio.get_tool_router_mcp_tools("clerk_user_123")
+    native_tools = await composio.get_tool_router_mcp_tools(seed_user.clerk_id)
     assert native_tools[0]["name"] == "COMPOSIO_SEARCH_TOOLS"
-    assert seen.count(("list", "clerk_user_123")) == 1
+    assert seen.count(("list", seed_user.clerk_id)) == 1
     assert seen.count(("COMPOSIO_SEARCH_TOOLS", {"query": "mail"})) == 2
 
 
@@ -1013,7 +1068,10 @@ async def test_composio_mcp_client_runs_lifecycle_and_parses_json_and_sse(monkey
     async def tools_for_user(user_id):
         return await composio.list_tool_router_mcp_tools(session)
 
-    monkeypatch.setattr(mcp_bridge, "_extract_legacy_mcp_user_id", lambda request: "test-user")
+    async def extract_for_test(request, db):
+        return "test-user"
+
+    monkeypatch.setattr(mcp_bridge, "_extract_legacy_mcp_user_id", extract_for_test)
     monkeypatch.setattr(mcp_bridge, "get_tool_router_mcp_session", session_for_user)
     monkeypatch.setattr(mcp_bridge, "get_tool_router_mcp_tools_result", tools_for_user)
     routed_app = FastAPI()

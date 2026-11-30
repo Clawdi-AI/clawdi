@@ -5527,6 +5527,60 @@ async def test_runtime_manifest_rejects_unbound_cli_key(db_session, seed_user):
 
 
 @pytest.mark.asyncio
+async def test_runtime_manifest_rejects_unbound_scoped_key_even_with_environment_id(
+    admin_client,
+    db_session,
+    seed_user,
+):
+    env = await create_env_with_project(
+        db_session,
+        user_id=seed_user.id,
+        machine_id=f"runtime-scoped-unbound-{uuid4().hex[:8]}",
+        machine_name="Runtime Scoped Unbound",
+        agent_type="openclaw",
+    )
+    await _write_runtime_state(admin_client, str(env.id))
+
+    api_key = ApiKey(user_id=seed_user.id, scopes=["runtime:read"], label="scoped-unbound")
+    async with await _runtime_client(db_session, seed_user, api_key) as client:
+        response = await client.get(
+            "/v1/runtime/manifest",
+            params={"environment_id": str(env.id)},
+        )
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_runtime_manifest_allows_environment_bound_scoped_key(
+    admin_client,
+    db_session,
+    seed_user,
+):
+    env = await create_env_with_project(
+        db_session,
+        user_id=seed_user.id,
+        machine_id=f"runtime-scoped-bound-{uuid4().hex[:8]}",
+        machine_name="Runtime Scoped Bound",
+        agent_type="openclaw",
+    )
+    await _write_runtime_state(admin_client, str(env.id))
+
+    api_key = ApiKey(
+        user_id=seed_user.id,
+        environment_id=env.id,
+        scopes=["runtime:read"],
+        label="scoped-bound",
+    )
+    async with await _runtime_client(db_session, seed_user, api_key) as client:
+        response = await client.get("/v1/runtime/manifest")
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
 async def test_runtime_manifest_allows_unbound_cli_key_with_explicit_environment_id(
     admin_client,
     db_session,

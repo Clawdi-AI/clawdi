@@ -11,7 +11,8 @@ scrub a conservative set of sensitive keys before events are sent.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, TypeGuard
+import re
+from typing import TYPE_CHECKING, TypeGuard, cast
 
 import httpx
 from starlette.exceptions import HTTPException
@@ -19,7 +20,7 @@ from starlette.exceptions import HTTPException
 from app.core.config import settings
 
 if TYPE_CHECKING:
-    from sentry_sdk.types import Event, Hint
+    from sentry_sdk.types import Breadcrumb, Event, Hint
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ _SENSITIVE_KEYS = {
     "vault_encryption_key",
 }
 _SENSITIVE_SUFFIXES = ("_token", "_secret", "_password", "_api_key", "_key")
+_TELEGRAM_BOT_PATH_RE = re.compile(r"(?P<prefix>/file)?/bot[^/\s]+/")
 
 
 def init_sentry() -> None:
@@ -70,7 +72,49 @@ def init_sentry() -> None:
             StarletteIntegration(),
         ],
         before_send=_before_send,
+        before_breadcrumb=_before_breadcrumb,
+        before_send_transaction=_before_send_transaction,
     )
+
+
+def _redact_telegram_bot_path(value: str) -> str:
+    return _TELEGRAM_BOT_PATH_RE.sub(
+        lambda match: f"{match.group('prefix') or ''}/bot[redacted]/",
+        value,
+    )
+
+
+def _before_breadcrumb(breadcrumb: Breadcrumb, hint: Hint) -> Breadcrumb:
+    data = breadcrumb.get("data")
+    if data is not None:
+        data = cast(dict[str, object], data)
+        for key in ("url",):
+            value = data.get(key)
+            if isinstance(value, str):
+                data[key] = _redact_telegram_bot_path(value)
+    message = breadcrumb.get("message")
+    if isinstance(message, str):
+        breadcrumb["message"] = _redact_telegram_bot_path(message)
+    return breadcrumb
+
+
+def _before_send_transaction(event: Event, hint: Hint) -> Event:
+    transaction = event.get("transaction")
+    if isinstance(transaction, str):
+        event["transaction"] = _redact_telegram_bot_path(transaction)
+    spans = event.get("spans")
+    if isinstance(spans, list):
+        for span in spans:
+            description = span.get("description")
+            if isinstance(description, str):
+                span["description"] = _redact_telegram_bot_path(description)
+            data = span.get("data")
+            if data is not None:
+                data = cast(dict[str, object], data)
+                url = data.get("url")
+                if isinstance(url, str):
+                    data["url"] = _redact_telegram_bot_path(url)
+    return event
 
 
 def _before_send(event: Event, hint: Hint) -> Event | None:

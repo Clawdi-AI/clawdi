@@ -167,6 +167,11 @@ async def _assert_active_user_or_401(db: AsyncSession, user_id: UUID) -> None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account has been terminated") from None
 
 
+async def assert_active_user_or_401(db: AsyncSession, user_id: UUID) -> None:
+    """Reject missing, suspended, or terminated users with an auth response."""
+    await _assert_active_user_or_401(db, user_id)
+
+
 class AuthPrincipal(StrEnum):
     """Credential authority, distinct from the persisted User.principal_kind.
 
