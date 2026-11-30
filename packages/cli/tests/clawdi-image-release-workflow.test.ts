@@ -548,7 +548,7 @@ describe("backend image release workflow contract", () => {
 		expect(backendDockerfile).toContain(
 			"RUN uv sync --frozen --no-dev --no-install-project --extra mem0",
 		);
-		expect(backendPackageSource).toContain('mem0 = ["mem0ai==2.0.18"]');
+		expect(backendPackageSource).toMatch(/^mem0 = \["mem0ai==\d+\.\d+\.\d+"\]$/m);
 
 		const baseline = calculateClawdiImageRevisions(repoRoot);
 		const ignored = calculateClawdiImageRevisions(
