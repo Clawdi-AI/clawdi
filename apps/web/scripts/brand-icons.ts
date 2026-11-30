@@ -20,7 +20,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 
 const artworkPath = fileURLToPath(new URL("../../../docs/images/logo.png", import.meta.url));
 const publicDir = fileURLToPath(new URL("../public/", import.meta.url));
@@ -32,7 +32,7 @@ const ICO_SIZES = [16, 32, 48];
 const MASKABLE_SAFE_RADIUS = 0.4;
 const MASKABLE_SIZE = 512;
 
-const png = (image: sharp.Sharp) =>
+const png = (image: Sharp) =>
 	image.png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
 
 /** ICO container with PNG-encoded entries, supported by every current browser. */

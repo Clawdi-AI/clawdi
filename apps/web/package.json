@@ -73,8 +73,8 @@
 		"@types/react": "catalog:",
 		"@types/react-dom": "catalog:",
 		"@vitejs/plugin-react": "^6.1.2",
-		"shadcn": "4.21.5",
-		"sharp": "0.34.5",
+		"shadcn": "4.22.0",
+		"sharp": "0.35.5",
 		"tailwindcss": "catalog:",
 		"typescript": "catalog:",
 		"vite": "^8.3.4"
