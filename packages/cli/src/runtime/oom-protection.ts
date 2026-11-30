@@ -57,6 +57,7 @@ export function gatewayOomProtectionLines(
 	const toolMemoryMiB = Math.max(64, Math.floor(memoryBytes / MIB / 2));
 	return [
 		BEGIN,
+		"MemoryAccounting=yes",
 		"OOMPolicy=continue",
 		...(runtime === "hermes" ? [`Environment=TERMINAL_LOCAL_MEMORY_MAX_MB=${toolMemoryMiB}`] : []),
 		END,
@@ -64,13 +65,13 @@ export function gatewayOomProtectionLines(
 }
 
 export function platformOomProtectionLines(): string[] {
-	return [BEGIN, "OOMPolicy=continue", END];
+	return [BEGIN, "MemoryAccounting=yes", "OOMPolicy=continue", END];
 }
 
 /** These settings may wait for a natural start; changing them must not restart a gateway. */
 export function withoutOomProtection(contents: string): string {
 	return contents.replace(
-		/^# ClawdiOOMProtection=v1\r?\nOOMPolicy=continue\r?\n(?:Environment=TERMINAL_LOCAL_MEMORY_MAX_MB=[1-9]\d*\r?\n)?# EndClawdiOOMProtection(?:\r?\n|$)/gm,
+		/^# ClawdiOOMProtection=v1\r?\n(?:MemoryAccounting=yes\r?\n)?OOMPolicy=continue\r?\n(?:Environment=TERMINAL_LOCAL_MEMORY_MAX_MB=[1-9]\d*\r?\n)?# EndClawdiOOMProtection(?:\r?\n|$)/gm,
 		"",
 	);
 }
