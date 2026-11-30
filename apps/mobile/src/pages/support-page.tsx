@@ -41,7 +41,7 @@ export default function SupportPage() {
 	const { user } = useCurrentUser();
 	const { theme } = useUniwind();
 	const colorScheme = theme === "dark" ? "dark" : "light";
-	const widget = useRef<WebView>(null);
+	const widget = useRef<WebView<unknown>>(null);
 	useEffect(() => {
 		widget.current?.injectJavaScript(chatwootColorSchemeScript(colorScheme));
 	}, [colorScheme]);
@@ -88,7 +88,7 @@ export default function SupportPage() {
 			) : identifierHash.isPending || !identifierHash.data ? (
 				<RouteLoadingSkeleton />
 			) : (
-				<WebView
+				<WebView<unknown>
 					key={attempt}
 					ref={widget}
 					testID="support-chat-widget"

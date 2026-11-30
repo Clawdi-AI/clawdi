@@ -1,7 +1,7 @@
 import { type components, vaultRequestsRefetchInterval } from "@clawdi/shared/api";
 import { VAULT_SECRET_REQUESTS_COPY as copy, vaultSecretRequestMeta } from "@clawdi/shared/view";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useIsFocused } from "expo-router/react-navigation";
+import { useIsFocused } from "expo-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";

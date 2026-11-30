@@ -6,7 +6,7 @@ import {
 	terminalCopy,
 } from "@clawdi/shared/view";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useIsFocused } from "expo-router/react-navigation";
+import { useIsFocused } from "expo-router";
 import RefreshCw from "lucide-react-native/icons/refresh-cw";
 import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import { useCallback, useEffect, useRef, useState } from "react";

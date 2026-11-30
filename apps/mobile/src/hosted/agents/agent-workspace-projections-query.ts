@@ -1,7 +1,7 @@
 import { resolveAgentWorkspaceProjectId } from "@clawdi/shared/api";
 import { fetchAgentProjectSkills } from "@clawdi/shared/view";
 import { useQuery } from "@tanstack/react-query";
-import { useIsFocused } from "expo-router/react-navigation";
+import { useIsFocused } from "expo-router";
 import { useCloudAgent } from "@/hooks/cloud-inventory";
 import { skillsRefetchPolicy } from "@/hosted/agents/agent-desired-skills-query";
 import { useMobileApi } from "@/lib/api-provider";

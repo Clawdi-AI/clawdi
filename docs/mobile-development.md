@@ -29,25 +29,22 @@ is historical V0 evidence, not a native-build or real-device acceptance claim.
 
 ## Foundation toolchain
 
-The root workspace uses Bun `1.4.2` and a named `expo57` catalog for the
-approved SDK 57 runtime exception. A bounded Bun 1.4.2 install generated the
-root lock and a frozen reinstall passed. Mobile and Shared TypeScript 7 strict
-checks, Biome, and iOS/Android Expo exports passed. TypeScript 7 remains an
-explicit project decision; `apps/mobile/package.json` records it in
-`expo.install.exclude` so Expo's dependency checker validates the SDK packages
-without requiring its expected TypeScript `~6.0.3`. Expo export is
-Metro bundling evidence, not native compilation or store-readiness evidence.
+The root workspace uses Bun `1.4.2`. The `expo58` catalog pins the SDK 58
+runtime (Expo 58.1, React Native 0.88.1, React 19.3.0) and SDK-aligned native
+modules. React Native 0.88 selects its Strict TypeScript API by default.
+Mobile uses TypeScript 7 and `strict: true`.
 
-The product uses SDK 57 / RN 0.86.3's default TypeScript declarations with
-TypeScript 7 and `strict: true`. It does not opt into RN 0.86's alternative
-`react-native-strict-api` export condition: the full product surface exposed
-five incompatibilities in Gesture Handler, Router Link and FlatList props.
-Removing only that condition passed the full Mobile typecheck; compiler
-strictness and runtime versions were unchanged. RN 0.86.3's published package
-maps `types` to `types/index.d.ts` and the opt-in condition to
-`types_generated/index.d.ts`. The [RN migration guide](https://reactnative.dev/docs/strict-typescript-api)
-describes the opt-in on pre-0.87 releases. The V0 strict-API probe below remains
-historical evidence; it is not a claim that the product passes that opt-in gate.
+From `apps/mobile`, check the installed dependency versions with:
+
+```bash
+CI=1 bunx expo install --check --bun
+bunx expo-doctor
+```
+
+Done: Expo reports `Dependencies are up to date` and Expo Doctor reports all
+checks passed. `expo.install.exclude` retains the workspace TypeScript version
+and Sentry React Native 8.33, which adds support for Router 58 navigation spans.
+[Sentry 8.33 release notes](https://github.com/getsentry/sentry-react-native/releases/tag/8.33.0)
 
 Native application types and Bun test types use separate strict TypeScript
 programs. `apps/mobile` typecheck runs both `tsconfig.json` and
@@ -65,10 +62,8 @@ Project/key navigation passes. The temporary negative fixture is not shipped.
 
 Use the root `packageManager` (`bun@1.4.2`) and committed root lock. Common
 versions belong in the root Bun catalog; SDK-constrained native packages use
-`catalog:expo57`. Do not flatten the Web/Desktop and native React versions or
-install an independent mobile lockfile.
-Mobile React and React DOM types also use `expo57` to stay on SDK 57's
-19.2 line while Web uses the default catalog.
+`catalog:expo58`. Mobile React, React DOM and their types use that named
+catalog. Web and Desktop use the default catalog. Install from the root lock.
 
 Import Lucide runtime icons from the official per-icon entries, for example
 `import Camera from "lucide-react-native/icons/camera"`, to keep Metro from
@@ -154,7 +149,7 @@ plan are required; the first cloud run remains the acceptance check.
 `/dev/ui` and `/dev/account` load their implementation with a literal
 `__DEV__` conditional `require`. Expo's documented
 [development-code removal](https://docs.expo.dev/guides/tree-shaking/#remove-development-only-code)
-folds that condition before collecting dependencies in SDK 57. Production keeps
+folds that condition before collecting dependencies. Production keeps
 only redirect route stubs; `src/pages/dev/` and its gallery-only imports are
 absent from the bundle graph. A layout or page redirect alone does not exclude
 imports.
@@ -234,15 +229,11 @@ from `@clerk/expo/native-components` (clerk-ios / clerk-android), matching Web's
   real device, with self-delete disabled, a real deletion against a dev hosted
   environment returns to sign-in. That check has not happened yet.
 
-The Beta native views require `@clerk/expo-native-components` 0.1.1 with
-`@clerk/expo` 4.12.0. The native package pins clerk-ios 1.6.1 and clerk-android
-1.2.1 and needs a development build (not Expo Go). Install it before using the
-`@clerk/expo/native-components` imports and rebuild native clients; this
-migration requires a new binary and must not ship as an OTA update. See
-[Clerk's migration notes](https://github.com/clerk/javascript/blob/main/packages/expo/CHANGELOG.md#4110).
-Mobile's direct `@clerk/shared` dependency is aligned to `^4.40.0` with the
-`@clerk/expo`'s dependency; verify frozen installs with both the repository's Bun
-1.4.2 and Vercel's Bun 1.3.14 when updating the root lock.
+The native views use `@clerk/expo` 4.17.8 and
+`@clerk/expo-native-components` 0.4.10. The native package pins clerk-ios
+1.7.5 and clerk-android 1.5.0. Install it before using the
+`@clerk/expo/native-components` imports and rebuild development clients.
+Mobile's direct `@clerk/shared` range matches the Expo package at `^4.50.0`.
 Clerk 4.9 deprecated `useLocalCredentials()`; the app does not use it. Clerk's
 [migration guidance](https://github.com/clerk/javascript/blob/main/packages/expo/CHANGELOG.md#490)
 uses `expo-secure-store` with `requireAuthentication` and a sign-in with the
@@ -760,8 +751,7 @@ Server-reported absence is not a claim that background infrastructure cleanup ha
 Agent settings expose name/reset, avatar upload/reset and confirmed local-Agent
 disconnect. Web/native share name-draft synchronization, avatar limits and
 disconnect eligibility. The system file picker uses the existing SDK-aligned
-`expo-file-system` 57.0.7 through `catalog:expo57`, without an additional image
-picker dependency. Uploads accept PNG/JPEG/WebP up to 2 MiB and never auto-retry.
+`expo-file-system` through `catalog:expo58`. Uploads accept PNG/JPEG/WebP up to 2 MiB and never auto-retry.
 Disconnect refreshes ownership and Agent identity before dispatch; incomplete
 ownership fails closed. Legacy ownership IDs are read only when server capabilities
 require them; this does not expose legacy product actions. Unsaved names use
@@ -850,8 +840,8 @@ Vault request links lack a verified HTTPS origin and show the unavailable state
 without retaining the token. Real-device cold/warm starts,
 StrictMode, backgrounding and account transitions remain acceptance checks.
 
-The native deployment terminal uses Expo SDK 57 DOM components with
-`@expo/dom-webview` 57.0.1 and SDK-compatible `react-native-web` 0.21.3. A dedicated
+The native deployment terminal uses Expo SDK 58 DOM components with
+`@expo/dom-webview` 58.0.2 and `react-native-web` 0.21.4. A dedicated
 Shared DOM entrypoint owns the xterm 6 renderer, ttyd transport, resize, output
 flow control and reconnect lifecycle, consumed by both the Web panel and native
 DOM adapter. Root catalogs centralize these versions; the regular Shared API
@@ -915,7 +905,8 @@ plugins and metadata, not native compilation, signing or store acceptance.
 `apps/mobile/eas.json` selects the matching EAS environment and update channel
 for development (dev client), preview (internal APK) and production (store).
 Production uses remote build numbers with auto-increment; all binaries use
-fingerprint runtime compatibility.
+fingerprint runtime compatibility. SDK 58 changes the fingerprint on both
+platforms. OTA updates for this runtime require a new store build.
 Each build profile pins Node 24.21.0 (the repository's Node 24 major) and Bun 1.4.2
 so Expo's synchronous `require(ESM)` uses the same toolchain locally and on EAS.
 See [EAS build tool versions](https://docs.expo.dev/build/eas-json/#selecting-build-tool-versions).
@@ -1023,7 +1014,7 @@ samples performance at 0.1 using Sentry RN's native release/dist defaults. It
 drops Vault-request telemetry and strips identities, request bodies, URL queries
 and token parameters; session replay is disabled. The Expo Sentry plugin always
 installs native upload hooks, with env-only credentials. This keeps the plugin
-set stable between Build and Update. SDK57 fingerprinting includes resolved
+set stable between Build and Update. Fingerprinting includes resolved
 `extra` and loaded plugins: use the same public values and `EAS_PROJECT_ID` for
 both, and do not put build-only credentials in config. Changing these public
 config values can require a new binary.
@@ -1046,8 +1037,8 @@ matched the injected value; associated-domain/intent-filter metadata was present
 The first Android generation warned that `expo-system-ui` was missing. After
 adding SDK57/registry-latest `57.0.4`, generation completed without that warning
 and Android resources contained `expo_system_ui_user_interface_style=automatic`.
-Expo's template comparison still reports `catalog:expo57` rather than a numeric
-manifest version; this does not change the frozen resolved Expo/RN versions.
+Expo's template comparison reported the Bun catalog reference in that probe.
+SDK 58 prebuild also reports the catalog reference while generating both projects.
 Neither Gradle, CocoaPods nor Xcode compilation ran in this probe.
 
 ### Android compiler follow-up
@@ -1304,9 +1295,8 @@ reviewed store/capacity/backend contracts; a read-only UI does not satisfy them.
 ## Reproduce the compatibility gate
 
 > HISTORICAL V0 - The probe and pending decisions below describe the original
-> investigation. The product now uses the approved SDK 57 runtime exception
-> and default native type policy documented above; original evidence is kept
-> unchanged for reproducibility.
+> investigation. See [Foundation toolchain](#foundation-toolchain) for the
+> current SDK and native type policy.
 
 Run from this checkout on Linux with Docker, GNU `timeout`, and UID 1000. No
 backend, credentials, store configuration, signing, real login, or purchases are

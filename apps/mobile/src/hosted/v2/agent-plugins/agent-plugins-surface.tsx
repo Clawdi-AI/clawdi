@@ -10,8 +10,7 @@ import {
 import { agentPluginsSurfaceClasses as styles } from "@clawdi/shared/ui";
 import { agentSectionCopy, agentSurfaceCopy, identityFor } from "@clawdi/shared/view";
 import { focusManager, onlineManager, useQuery } from "@tanstack/react-query";
-import { Stack, useLocalSearchParams } from "expo-router";
-import { useIsFocused } from "expo-router/react-navigation";
+import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import Blocks from "lucide-react-native/icons/blocks";
 import { useState } from "react";
 import { ApiErrorPanel } from "@/components/api-error-panel";

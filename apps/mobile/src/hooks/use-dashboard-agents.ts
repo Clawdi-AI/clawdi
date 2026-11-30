@@ -7,7 +7,7 @@ import {
 	selectUnifiedAgentList,
 } from "@clawdi/shared/view";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
-import { useIsFocused } from "expo-router/react-navigation";
+import { useIsFocused } from "expo-router";
 import { useRef } from "react";
 import { useCloudAgents } from "@/hooks/cloud-inventory";
 import { useMobileApi } from "@/lib/api-provider";

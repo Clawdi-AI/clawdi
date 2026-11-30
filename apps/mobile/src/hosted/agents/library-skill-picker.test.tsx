@@ -157,10 +157,10 @@ mock.module("@tanstack/react-query", () => ({
 }));
 mock.module("expo-router", () => ({
 	Stack: { Screen: () => null, SearchBar: () => null },
+	useIsFocused: () => h.focused,
 	useLocalSearchParams: () => ({ id: "agent-1" }),
 	useRouter: () => ({ push: (href: unknown) => h.pushes.push(href), replace: () => undefined }),
 }));
-mock.module("expo-router/react-navigation", () => ({ useIsFocused: () => h.focused }));
 mock.module("@/components/api-error-panel", () => ({
 	ApiErrorPanel: (props: { title?: string; onRetry?: () => void }) => {
 		h.errorPanels.push(props);
