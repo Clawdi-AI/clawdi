@@ -80,6 +80,13 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.26
+
+- **Self-managed sync:** skip oversized or blocked OpenClaw session sources
+  and log the skip once per change while other sessions continue syncing.
+- **Daemon status:** show a `clawdi update` hint for self-managed agents with
+  CLI compatibility errors.
+
 ### CLI 0.16.25
 
 - **OpenClaw compatibility:** support managed provider sign-in inspection and
