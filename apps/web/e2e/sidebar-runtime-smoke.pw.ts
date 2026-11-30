@@ -785,8 +785,26 @@ for (const { theme, width, error } of [
 			fulfillJson(route, affectedAgent),
 		);
 
-		await page.goto(`/agents/${affectedAgent.id}`);
-		if (width < 768) await page.getByRole("button", { name: "Toggle Sidebar" }).click();
+		const agentUrl = `/agents/${affectedAgent.id}`;
+		if (width < 768) {
+			const scripts = Promise.withResolvers<void>();
+			await page.route("**/assets/*.js", async (route) => {
+				await scripts.promise;
+				await route.continue();
+			});
+			const toggle = page.getByRole("button", { name: "Toggle Sidebar" });
+			try {
+				await page.goto(agentUrl, { waitUntil: "commit" });
+				await expect(toggle).toBeVisible();
+				expect(await toggle.isDisabled()).toBe(true);
+			} finally {
+				scripts.resolve();
+			}
+			await toggle.click();
+			await expect(page.getByRole("dialog", { name: "Sidebar" })).toBeVisible();
+		} else {
+			await page.goto(agentUrl);
+		}
 		await page
 			.getByTestId("app-sidebar-agent-status")
 			.getByRole("button", { name: "Error", exact: true })

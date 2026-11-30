@@ -496,25 +496,63 @@ test("resolves and collects Skills as the runtime user without tenant bins in PA
 
 	rmSync(join(tenantBin, "openclaw"));
 	const message = "OpenClaw workspace resolution requires `openclaw agents list --json`";
-	await expect(adapter.skills.listKeys()).rejects.toThrow(message);
-	await expect(adapter.skills.collect()).rejects.toThrow(message);
+	await expect(adapter.skills.listKeys()).rejects.toMatchObject({ message });
+	await expect(adapter.skills.collect()).rejects.toMatchObject({ message });
 });
 
+async function expectWorkspaceFailure(reason: string) {
+	const message = `OpenClaw workspace resolution requires \`openclaw agents list --json\`: ${reason}`;
+	expect(() => resolveOpenClawAgentWorkspace()).toThrow(new Error(message));
+	await expect(resolveOpenClawAgentWorkspaceAsync()).rejects.toMatchObject({ message });
+}
+
 test.each([
-	{ name: "malformed JSON", output: "not JSON", status: 0 },
-	{ name: "empty roster", output: "[]", status: 0 },
+	{ name: "malformed JSON", output: "not JSON", reason: "returned invalid JSON" },
+	{ name: "empty roster", output: "[]", reason: "returned no usable workspaces" },
 	{
 		name: "relative workspace",
 		output: '[{"id":"main","workspace":"relative"}]',
-		status: 0,
+		reason: "returned no usable workspaces",
 	},
-	{ name: "nonzero exit", output: "fixture-sensitive-output", status: 1 },
-])("rejects $name through both workspace resolvers", async ({ output, status }) => {
-	const roster = installRosterCommand(status);
+])("rejects $name through both workspace resolvers", async ({ output, reason }) => {
+	const roster = installRosterCommand();
 	writeFileSync(roster, output);
-	const message = "OpenClaw workspace resolution requires `openclaw agents list --json`";
-	expect(() => resolveOpenClawAgentWorkspace()).toThrow(message);
-	await expect(resolveOpenClawAgentWorkspaceAsync()).rejects.toMatchObject({ message });
+	await expectWorkspaceFailure(reason);
+});
+
+test("reports a missing OpenClaw command on the daemon PATH", async () => {
+	installRosterCommand();
+	process.env.PATH = join(root, "missing-bin");
+	await expectWorkspaceFailure("not found on daemon PATH");
+});
+
+test("reports the exit code and safe first-line diagnostic without exposing stderr values", async () => {
+	installRosterCommand();
+	const command = join(root, "bin", "openclaw");
+	writeFileSync(
+		command,
+		`#!/bin/sh
+printf '%s\\n' 'Invalid config at /fixture-sensitive-value:' 'fixture-sensitive-details' >&2
+exit 78
+`,
+	);
+	await expectWorkspaceFailure("exited 78: Invalid config");
+
+	writeFileSync(command, "#!/bin/sh\nprintf '%s\\n' 'fixture-sensitive-value' >&2\nexit 1\n");
+	await expectWorkspaceFailure("exited 1: check the command output in a terminal");
+});
+
+test("reports the roster timeout through both workspace resolvers", async () => {
+	installRosterCommand();
+	writeFileSync(join(root, "bin", "openclaw"), "#!/bin/sh\nexec /bin/sleep 60\n");
+	await expectWorkspaceFailure("timed out after 15s");
+}, 40_000);
+
+test("reports a missing roster command when the OpenClaw shim cannot find Node", async () => {
+	installRosterCommand();
+	process.env.PATH = join(root, "bin");
+	writeFileSync(join(root, "bin", "openclaw"), "#!/usr/bin/env node\n");
+	await expectWorkspaceFailure("exited 127: node not found on daemon PATH");
 });
 
 test("cancels an unresponsive roster read and joins its process before another command", async () => {

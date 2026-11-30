@@ -86,6 +86,21 @@ Desktop passes `CLAWDI_UNINSTALL_KEEP_CLI=1` when the user unchecks CLI removal.
 
 Done: `scripts/test.sh cli tests/commands/uninstall.test.ts` exits 0 in the isolated runner.
 
+## Self-managed background sync
+
+On macOS and Linux, `clawdi daemon install` saves a service PATH with the
+first eligible directories for `openclaw` and `node` from the install-time
+shell PATH, the CLI executable directory, and standard platform bin
+directories. It excludes the working directory, its descendants, and their
+symlink aliases. Running the installer from `$HOME` exempts those paths from
+that check. Linux also includes existing user bin directories, such as
+`~/.local/bin`.
+
+If OpenClaw workspace resolution fails after a CLI update or a change to your
+OpenClaw or Node installation, confirm that `openclaw agents list --json`
+works in the terminal and run `clawdi daemon install` again. Updating Clawdi or
+restarting the existing daemon keeps its current service definition.
+
 ## Machine output
 
 All commands and every `--json` surface follow this contract:

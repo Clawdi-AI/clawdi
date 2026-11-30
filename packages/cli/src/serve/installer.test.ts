@@ -16,6 +16,7 @@ import {
 	readFileSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -267,6 +268,89 @@ describe("installer.install (macOS plist)", () => {
 });
 
 describe("installer.install (Linux systemd)", () => {
+	it("writes a minimal PATH with the shell's OpenClaw and Node directories", async () => {
+		const os = await import("node:os");
+		if (os.platform() !== "linux") return;
+		const home = process.env.HOME ?? tmp;
+		const bin = join(home, "supervisor");
+		const openclawBin = join(home, "openclaw % tools");
+		const nodeBin = join(home, "nvm", "versions", "node", "v24", "bin");
+		for (const dir of [
+			bin,
+			openclawBin,
+			nodeBin,
+			join(home, ".volta/bin"),
+			join(home, ".npm-global/bin"),
+		]) {
+			mkdirSync(dir, { recursive: true });
+		}
+		writeFileSync(join(bin, "systemctl"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		const openclawShim = join(home, "openclaw.mjs");
+		writeFileSync(openclawShim, "#!/usr/bin/env node\n", { mode: 0o755 });
+		symlinkSync(openclawShim, join(openclawBin, "openclaw"));
+		writeFileSync(join(nodeBin, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		const oldPath = process.env.PATH;
+		process.env.PATH = `:${bin}:${openclawBin}:${nodeBin}:${openclawBin}:relative/bin`;
+		try {
+			const { install } = await import("./installer");
+			const unit = readFileSync(install().unit, "utf8");
+			const pathLine = unit.split("\n").find((line) => line.startsWith('Environment="PATH='));
+			expect(pathLine).toStartWith(`Environment="PATH=${home}/openclaw %% tools:${nodeBin}:`);
+			expect(pathLine).toContain(`:${home}/.npm-global/bin:`);
+			expect(pathLine).toContain(`:${home}/.volta/bin`);
+			expect(pathLine?.split(`${home}/openclaw %% tools`)).toHaveLength(2);
+			expect(pathLine).not.toContain(bin);
+			expect(pathLine).not.toContain("relative/bin");
+		} finally {
+			process.env.PATH = oldPath;
+		}
+	});
+
+	it("skips project bins and their aliases when saving the daemon PATH", async () => {
+		const os = await import("node:os");
+		if (os.platform() !== "linux") return;
+		const home = process.env.HOME ?? tmp;
+		const repo = join(home, "repo");
+		const repoBin = join(repo, "node_modules", ".bin");
+		const alias = join(home, "workspace-bin-link");
+		const stableBin = join(home, "stable-tools");
+		const laterBin = join(home, "later-tools");
+		for (const dir of [repoBin, stableBin, laterBin]) mkdirSync(dir, { recursive: true });
+		symlinkSync(repoBin, alias);
+		for (const [dir, file] of [
+			[repoBin, "openclaw"],
+			[repo, "node"],
+			[stableBin, "openclaw"],
+			[stableBin, "node"],
+			[stableBin, "systemctl"],
+			[laterBin, "openclaw"],
+		]) {
+			writeFileSync(join(dir, file), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		}
+
+		const cwd = process.cwd();
+		const oldPath = process.env.PATH;
+		process.env.PATH = `/proc/self/root${stableBin}:${alias}:${repoBin}:${repo}:${stableBin}:${laterBin}`;
+		try {
+			const { install } = await import("./installer");
+			process.chdir(repo);
+			const unit = readFileSync(install().unit, "utf8");
+			const pathLine = unit.split("\n").find((line) => line.startsWith('Environment="PATH='));
+			expect(pathLine).toStartWith(`Environment="PATH=${stableBin}:`);
+			expect(pathLine).not.toContain(repo);
+			expect(pathLine).not.toContain(alias);
+			expect(pathLine).not.toContain("/proc/");
+			expect(pathLine).not.toContain(laterBin);
+
+			process.chdir(home);
+			const installedFromHome = readFileSync(install().unit, "utf8");
+			expect(installedFromHome).toContain(`Environment="PATH=${alias}:${repo}:`);
+		} finally {
+			process.chdir(cwd);
+			process.env.PATH = oldPath;
+		}
+	});
+
 	it.each(["https://example.test", undefined])(
 		"stores daemon credentials in an owner-only file and captures endpoint with token origin %s",
 		async (origin) => {

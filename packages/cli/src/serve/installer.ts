@@ -23,16 +23,19 @@
 
 import { execFileSync } from "node:child_process";
 import {
+	accessSync,
 	chmodSync,
+	constants,
 	existsSync,
 	mkdirSync,
 	readFileSync,
+	realpathSync,
 	statSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { homedir, platform } from "node:os";
-import { join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { persistAuthTokenFile } from "../lib/auth-token-file";
 import {
 	type CurrentCliInvocation,
@@ -84,6 +87,94 @@ function requireBackgroundServiceManager(): void {
 
 function home(): string {
 	return process.env.HOME || homedir();
+}
+
+function realPath(path: string): string | undefined {
+	try {
+		return realpathSync.native(path);
+	} catch {
+		return undefined;
+	}
+}
+
+function isAtOrBelow(path: string, dir: string): boolean {
+	return path === dir || path.startsWith(dir.endsWith("/") ? dir : `${dir}/`);
+}
+
+function servicePath(command: string, os: "darwin" | "linux"): string {
+	const homeDir = home();
+	const cwd = process.cwd();
+	const realCwd = realPath(cwd) ?? cwd;
+	const fromHome =
+		isAbsolute(homeDir) && (resolve(homeDir) === cwd || realPath(homeDir) === realCwd);
+	const isServiceDir = (dir: string) => {
+		if (!isAbsolute(dir)) return false;
+		const lexicalDir = resolve(dir);
+		const realDir = realPath(dir);
+		return (
+			realDir !== undefined &&
+			!isAtOrBelow(lexicalDir, "/proc") &&
+			!isAtOrBelow(realDir, "/proc") &&
+			(fromHome || (!isAtOrBelow(lexicalDir, cwd) && !isAtOrBelow(realDir, realCwd)))
+		);
+	};
+
+	// Resolve each command in shell PATH order. Keep its bin directory so symlinked shims still work.
+	const commands = new Set(["openclaw", "node"]);
+	const executableDirs = new Set<string>();
+	for (const dir of (process.env.PATH ?? "").split(":")) {
+		if (!isServiceDir(dir)) continue;
+		for (const name of commands) {
+			const executable = `${dir}/${name}`;
+			try {
+				accessSync(executable, constants.X_OK);
+				if (!statSync(executable).isFile()) continue;
+			} catch {
+				continue;
+			}
+			executableDirs.add(dir);
+			commands.delete(name);
+		}
+		if (commands.size === 0) break;
+	}
+	const cliDir = dirname(command);
+	if (isServiceDir(cliDir)) executableDirs.add(cliDir);
+
+	const systemDirs =
+		os === "darwin"
+			? [
+					"/opt/homebrew/bin",
+					"/opt/homebrew/sbin",
+					"/usr/local/bin",
+					"/usr/bin",
+					"/bin",
+					"/usr/sbin",
+					"/sbin",
+				]
+			: ["/usr/local/bin", "/usr/bin", "/bin"];
+	const userDirs =
+		os === "linux"
+			? [
+					".local/bin",
+					".npm-global/bin",
+					".openclaw/bin",
+					"bin",
+					".volta/bin",
+					".asdf/shims",
+					".bun/bin",
+					".nix-profile/bin",
+					".nvm/current/bin",
+					".local/share/fnm/aliases/default/bin",
+					".local/share/fnm/current/bin",
+					".fnm/aliases/default/bin",
+					".fnm/current/bin",
+					".local/share/pnpm/bin",
+					".local/share/pnpm",
+				]
+					.map((dir) => join(homeDir, dir))
+					.filter(isServiceDir)
+			: [];
+	return [...new Set([...executableDirs, ...systemDirs, ...userDirs])].join(":");
 }
 
 /** Root of the clawdi state tree (auth, environments, locks,
@@ -267,10 +358,12 @@ function currentDaemonInstallContext(opts: InstallOpts): DaemonInstallContext {
 				"and re-run install from the installed binary.",
 		);
 	}
-	return {
-		invocation,
-		environment: capturedEnv(opts, desktopRuntime, homebrewRuntime !== null),
-	};
+	const environment = capturedEnv(opts, desktopRuntime, homebrewRuntime !== null);
+	const os = platform();
+	if (os === "darwin" || os === "linux") {
+		environment.push({ key: "PATH", value: servicePath(invocation.command, os) });
+	}
+	return { invocation, environment };
 }
 
 export function install(opts: InstallOpts = {}): {
