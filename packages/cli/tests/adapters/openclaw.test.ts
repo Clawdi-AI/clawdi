@@ -412,7 +412,8 @@ describe("OpenClawAdapter.collectSessions", () => {
 				expect(skills).toMatchObject({
 					status: "rejected",
 					reason: {
-						message: "OpenClaw workspace resolution requires `openclaw agents list --json`",
+						message:
+							"OpenClaw workspace resolution requires `openclaw agents list --json`: exited 1: check the command output in a terminal",
 					},
 				});
 			} else {
