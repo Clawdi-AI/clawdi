@@ -38,10 +38,9 @@ export function useSheet<Result = void>({
 			try {
 				if (result !== undefined) await onResult?.(result);
 				if (!mounted.current || !scope.isCurrent() || !navigation.isFocused()) return;
-				if (busy) {
-					setCompleted(true);
-					disablePrevention();
-				}
+				// An in-flight mutation may hold this callback from before the busy render.
+				setCompleted(true);
+				disablePrevention();
 				if (router.canDismiss()) router.dismiss();
 				else router.replace(fallback);
 			} finally {
