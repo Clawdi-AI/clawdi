@@ -473,9 +473,10 @@ cgroup v2 memory controller even when the manager's default is disabled.
 Gateway services have no negative score because children inherit it.
 Policy-only changes run `daemon-reload` without restarting active services.
 Command, secret, and other environment changes retain normal activation rules.
-`OOMPolicy` changes on reload. Environment variables apply on the next natural
-service start. An inactive or failed service can still receive the usual
-recovery start.
+`OOMPolicy` changes on reload. A running unit whose cgroup lacked the memory
+controller may acquire it on its next start. Environment variables also apply
+on the next natural service start. An inactive or failed service can still
+receive the usual recovery start.
 
 Official base-unit refreshes follow the same ownership boundary: the native
 installer owns those bytes, so a refresh gets at most `daemon-reload`. Changes
