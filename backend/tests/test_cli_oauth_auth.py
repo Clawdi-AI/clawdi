@@ -400,22 +400,23 @@ async def test_oauth_access_token_accepts_optional_iat_and_nbf(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "claims",
+    ("claim", "offset"),
     [
-        {"exp": datetime.now(UTC) - timedelta(seconds=10)},
-        {"nbf": datetime.now(UTC) + timedelta(minutes=5)},
-        {"iat": datetime.now(UTC) + timedelta(minutes=5)},
+        ("exp", -timedelta(seconds=10)),
+        ("nbf", timedelta(minutes=5)),
+        ("iat", timedelta(minutes=5)),
     ],
 )
 async def test_oauth_access_token_validates_time_claim_values(
     db_session: AsyncSession,
     clerk_oauth_signing_key: str,
-    claims: dict[str, datetime],
+    claim: str,
+    offset: timedelta,
 ):
     token = _oauth_access_token(
         clerk_oauth_signing_key,
         f"user_bad_time_{uuid.uuid4().hex}",
-        claims=claims,
+        claims={claim: datetime.now(UTC) + offset},
     )
 
     assert await _auth_via_clerk_jwt(token, db_session) is None

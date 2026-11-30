@@ -376,14 +376,15 @@ async def test_s3_total_deadline_bounds_requests_and_keeps_worker_admission(
 async def test_s3_trickling_body_cannot_extend_total_deadline(s3_store, monkeypatch):
     from app.services import file_store
 
-    monkeypatch.setattr(file_store, "S3_OPERATION_TIMEOUT_SECONDS", 0.06)
     store, handler = s3_store
     handler.objects["/contract-bucket/trickle"] = (b"abcd", None)
     # Each byte arrives well within botocore's read timeout. Only the outer
     # deadline protects against a continuously progressing slow response.
-    async with asyncio.timeout(1):
-        with pytest.raises(S3ObjectStoreError, match="deadline exceeded"):
-            await store.get("trickle")
+    with monkeypatch.context() as test_config:
+        test_config.setattr(file_store, "S3_OPERATION_TIMEOUT_SECONDS", 0.06)
+        async with asyncio.timeout(1):
+            with pytest.raises(S3ObjectStoreError, match="deadline exceeded"):
+                await store.get("trickle")
     await asyncio.sleep(0.2)
     await store.put("after-trickle", b"ok")
     assert await store.get("after-trickle") == b"ok"

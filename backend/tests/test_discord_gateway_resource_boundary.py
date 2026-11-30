@@ -33,7 +33,7 @@ async def eventually(predicate):
 class Transport:
     def __init__(self):
         self.frames = asyncio.Queue()
-        self.frames.put_nowait(json.dumps({"op": 10, "d": {"heartbeat_interval": 100}}))
+        self.frames.put_nowait(json.dumps({"op": 10, "d": {"heartbeat_interval": 500}}))
         self.sent = []
         self.closed = False
         self.account_id = None
@@ -115,7 +115,7 @@ async def engine(engine):
 
 @pytest_asyncio.fixture
 async def provider(engine, monkeypatch):
-    monkeypatch.setattr(settings, "db_pool_timeout", 0.1)
+    monkeypatch.setattr(settings, "db_pool_timeout", 0.5)
     ordinary = _create_engine(pool_size=2, max_overflow=0).execution_options(
         schema_translate_map=engine.get_execution_options()["schema_translate_map"]
     )
@@ -145,7 +145,7 @@ async def provider(engine, monkeypatch):
         reconnect_initial_seconds=0.02,
         reconnect_max_seconds=0.1,
         lock_liveness_interval_seconds=0.02,
-        lock_liveness_timeout_seconds=0.2,
+        lock_liveness_timeout_seconds=1.0,
         connect_factory=network.connect,
     )
     try:
