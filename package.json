@@ -109,25 +109,41 @@
 	},
 	"packageManager": "bun@1.4.2",
 	"overrides": {
-		"@electron/universal>minimatch": "11.0.9",
-		"@expo/fingerprint>minimatch": "11.0.9",
-		"@lobehub/ui>query-string": "9.5.1",
-		"@sentry/bundler-plugins>glob": "14.0.7",
-		"app-builder-lib>minimatch": "11.0.9",
+		"@electron/universal": {
+			"minimatch": "11.0.9"
+		},
+		"@expo/fingerprint": {
+			"minimatch": "11.0.9"
+		},
+		"@lobehub/ui": {
+			"query-string": "9.5.1"
+		},
+		"@sentry/bundler-plugins": {
+			"glob": "14.0.7"
+		},
+		"app-builder-lib": {
+			"minimatch": "11.0.9"
+		},
 		"dompurify": "3.4.17",
 		"fast-uri": "4.2.3",
 		"hono": "4.13.16",
 		"ip-address": "10.7.4",
 		"js-cookie": "3.0.8",
 		"js-yaml": "4.3.2",
-		"micromark-extension-math>katex": "0.18.11",
+		"micromark-extension-math": {
+			"katex": "0.18.11"
+		},
 		"protobufjs": "7.6.5",
 		"qs": "6.16.1",
-		"rehype-katex>katex": "0.18.11",
+		"rehype-katex": {
+			"katex": "0.18.11"
+		},
 		"tar": "7.5.22",
-		"uniwind>metro": "0.84.5",
-		"uniwind>metro-cache": "0.84.5",
-		"uniwind>metro-transform-worker": "0.84.5"
+		"uniwind": {
+			"metro": "0.84.5",
+			"metro-cache": "0.84.5",
+			"metro-transform-worker": "0.84.5"
+		}
 	},
 	"patchedDependencies": {
 		"libsignal@6.0.0": "patches/libsignal@6.0.0.patch"
