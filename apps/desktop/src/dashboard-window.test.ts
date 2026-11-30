@@ -6,6 +6,7 @@ import {
 	dashboardAuthRedirect,
 	dashboardClerkOrigins,
 	dashboardOrigin,
+	desktopDashboardConfig,
 	dashboardSessionIds,
 	dashboardWindowOptions,
 	readDesktopWebSession,
@@ -67,6 +68,24 @@ test("configured web origin is used for navigation, bridge and window security",
 		"https://cloud.clawdi.ai/#x",
 	])
 		expect(() => dashboardOrigin(raw)).toThrow();
+});
+
+test("packaged desktop ignores dashboard environment overrides", () => {
+	const config = desktopDashboardConfig(
+		true,
+		"https://preview.example.test",
+		"https://clerk.preview.example.test",
+	);
+	expect(config.origin).toBe("https://cloud.clawdi.ai");
+	expect(config.clerkOrigins).toEqual(["https://clerk.clawdi.ai", "https://accounts.clawdi.ai"]);
+
+	const development = desktopDashboardConfig(
+		false,
+		"https://preview.example.test",
+		"https://clerk.preview.example.test",
+	);
+	expect(development.origin).toBe("https://preview.example.test");
+	expect(development.clerkOrigins).toEqual(["https://clerk.preview.example.test"]);
 });
 
 test("IPC requires the dashboard main frame; tickets require the exact auth page", () => {
