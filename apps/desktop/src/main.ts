@@ -57,7 +57,6 @@ import {
 	dashboardAuthRedirect,
 	dashboardClerkOrigins,
 	dashboardOrigin,
-	desktopDashboardConfig,
 	dashboardSessionIds,
 	dashboardWindowOptions,
 	readDesktopWebSession,
@@ -114,11 +113,8 @@ const DOCS_URL = "https://docs.clawdi.ai";
 const SUPPORT_URL = "mailto:support@clawdi.ai";
 // --background from packages/shared/src/style/theme.css, shown before the renderer paints.
 const WINDOW_BACKGROUND = { light: "#fafaf8", dark: "#11100f" } as const;
-const { origin: WEB_ORIGIN, clerkOrigins: CLERK_ORIGINS } = desktopDashboardConfig(
-	app.isPackaged,
-	process.env.CLAWDI_DESKTOP_WEB_URL,
-	process.env.CLAWDI_DESKTOP_CLERK_ORIGINS,
-);
+const WEB_ORIGIN = dashboardOrigin(process.env.CLAWDI_DESKTOP_WEB_URL);
+const CLERK_ORIGINS = dashboardClerkOrigins(process.env.CLAWDI_DESKTOP_CLERK_ORIGINS);
 const cli = new DesktopCliService(app);
 let connectWindow: BrowserWindow | null = null;
 let dashboardWindow: BrowserWindow | null = null;
