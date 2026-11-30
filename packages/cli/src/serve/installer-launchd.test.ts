@@ -57,6 +57,23 @@ function calls(): string[] {
 }
 
 describe.skipIf(process.getuid === undefined)("launchd modern lifecycle argv", () => {
+	it("writes the shell's OpenClaw and Node directories and the Homebrew defaults to PATH", () => {
+		const openclawBin = join(root, "openclaw & tools");
+		const nodeBin = join(root, "nvm", "versions", "node", "v24", "bin");
+		mkdirSync(openclawBin);
+		mkdirSync(nodeBin, { recursive: true });
+		writeFileSync(join(openclawBin, "openclaw"), "#!/usr/bin/env node\n", { mode: 0o755 });
+		writeFileSync(join(nodeBin, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		process.env.PATH = `${openclawBin}:${nodeBin}:${process.env.PATH}`;
+
+		const plist = readFileSync(install().unit, "utf8");
+		expect(plist).toContain(
+			`<key>PATH</key>\n    <string>${root}/openclaw &amp; tools:${nodeBin}:`,
+		);
+		expect(plist).toContain(":/opt/homebrew/bin:");
+		expect(plist).toContain(`:${root}/.nvm/current/bin:`);
+	});
+
 	it("bootstraps installs, replaces loaded jobs, and keeps stop/uninstall idempotent", () => {
 		const first = install();
 		expect(first.replaced).toBe(false);

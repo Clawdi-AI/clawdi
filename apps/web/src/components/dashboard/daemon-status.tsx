@@ -149,6 +149,22 @@ function TechRow({ label, value }: { label: string; value: string }) {
 	);
 }
 
+export function daemonSyncErrorHint(error: string | null | undefined, source: DaemonStatusSource) {
+	if (source === "on-clawdi" || !error) return null;
+	if (error.includes("OpenClaw workspace resolution requires")) return "openclaw";
+	if (error.includes("Project Skills skipped due to local conflicts:")) return "local-conflicts";
+	if (
+		/\bskill [^\r\n]+ scan: ENOENT\b/.test(error) ||
+		/\bSkill [^\r\n]+ already exists in this Agent's Workspace\. Move or rename it\b/.test(error) ||
+		(isPermanentError(error) &&
+			(error.includes("session_origin_required") ||
+				(/\b(?:API error|HTTP) 422\b/.test(error) && error.includes("Invalid skill_key"))))
+	) {
+		return "update";
+	}
+	return null;
+}
+
 /** Modal that pops from the badge click. Single surface for all
  * states — set-up renders the install tutorial; live shows the
  * technical observability fields; errored adds the error blob +
@@ -179,12 +195,7 @@ function SyncHelpDialog({
 	const isStale = ts !== null && Number.isFinite(ts) && Date.now() - ts > FRESH_WINDOW_MS;
 	const isErroredAndStale = status === "errored" && isStale;
 	const syncError = env.last_sync_error;
-	const needsCliUpdate =
-		!isHosted &&
-		syncError &&
-		isPermanentError(syncError) &&
-		(syncError.includes("session_origin_required") ||
-			(/\b(?:API error|HTTP) 422\b/.test(syncError) && syncError.includes("Invalid skill_key")));
+	const hint = daemonSyncErrorHint(syncError, source);
 
 	const title =
 		status === "live"
@@ -251,13 +262,26 @@ function SyncHelpDialog({
 											{formatErrorForDisplay(syncError)}
 										</code>
 									)}
-									{needsCliUpdate ? (
+									{hint === "update" ? (
 										<>
 											<p className="text-xs text-muted-foreground">
 												Upgrade Clawdi CLI on the machine running this agent.
 											</p>
 											<CommandLine command="clawdi update" />
 										</>
+									) : hint === "openclaw" ? (
+										<>
+											<p className="text-xs text-muted-foreground">
+												Make sure <code>openclaw</code> runs in a terminal on the machine running
+												this agent. Then update Clawdi and reinstall the daemon.
+											</p>
+											<CommandLine command="clawdi update" />
+											<CommandLine command="clawdi daemon install" />
+										</>
+									) : hint === "local-conflicts" ? (
+										<p className="text-xs text-muted-foreground">
+											Move or rename the listed local skills.
+										</p>
 									) : isErroredAndStale ? (
 										isHosted ? (
 											<>

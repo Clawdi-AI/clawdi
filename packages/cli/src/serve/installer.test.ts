@@ -267,6 +267,33 @@ describe("installer.install (macOS plist)", () => {
 });
 
 describe("installer.install (Linux systemd)", () => {
+	it("writes a minimal PATH with the shell's OpenClaw and Node directories", async () => {
+		const os = await import("node:os");
+		if (os.platform() !== "linux") return;
+		const home = process.env.HOME ?? tmp;
+		const bin = join(home, "supervisor");
+		const openclawBin = join(home, "openclaw % tools");
+		const nodeBin = join(home, "nvm", "versions", "node", "v24", "bin");
+		for (const dir of [bin, openclawBin, nodeBin]) mkdirSync(dir, { recursive: true });
+		writeFileSync(join(bin, "systemctl"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		writeFileSync(join(openclawBin, "openclaw"), "#!/usr/bin/env node\n", { mode: 0o755 });
+		writeFileSync(join(nodeBin, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		const oldPath = process.env.PATH;
+		process.env.PATH = `:${bin}:${openclawBin}:${nodeBin}:${openclawBin}:relative/bin`;
+		try {
+			const { install } = await import("./installer");
+			const unit = readFileSync(install().unit, "utf8");
+			const pathLine = unit.split("\n").find((line) => line.startsWith('Environment="PATH='));
+			expect(pathLine).toStartWith(`Environment="PATH=${home}/openclaw %% tools:${nodeBin}:`);
+			expect(pathLine).toContain(`:${home}/.npm-global/bin:`);
+			expect(pathLine?.split(`${home}/openclaw %% tools`)).toHaveLength(2);
+			expect(pathLine).not.toContain(bin);
+			expect(pathLine).not.toContain("relative/bin");
+		} finally {
+			process.env.PATH = oldPath;
+		}
+	});
+
 	it.each(["https://example.test", undefined])(
 		"stores daemon credentials in an owner-only file and captures endpoint with token origin %s",
 		async (origin) => {

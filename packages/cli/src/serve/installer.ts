@@ -23,7 +23,9 @@
 
 import { execFileSync } from "node:child_process";
 import {
+	accessSync,
 	chmodSync,
+	constants,
 	existsSync,
 	mkdirSync,
 	readFileSync,
@@ -32,7 +34,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir, platform } from "node:os";
-import { join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { persistAuthTokenFile } from "../lib/auth-token-file";
 import {
 	type CurrentCliInvocation,
@@ -84,6 +86,45 @@ function requireBackgroundServiceManager(): void {
 
 function home(): string {
 	return process.env.HOME || homedir();
+}
+
+function servicePath(command: string, os: "darwin" | "linux"): string {
+	const shellDirs = (process.env.PATH ?? "").split(":").filter(
+		(dir) =>
+			isAbsolute(dir) &&
+			["openclaw", "node"].some((name) => {
+				const path = join(dir, name);
+				try {
+					if (!statSync(path).isFile()) return false;
+					accessSync(path, constants.X_OK);
+					return true;
+				} catch {
+					return false;
+				}
+			}),
+	);
+	const systemDirs =
+		os === "darwin"
+			? [
+					"/opt/homebrew/bin",
+					"/opt/homebrew/sbin",
+					"/usr/local/bin",
+					"/usr/bin",
+					"/bin",
+					"/usr/sbin",
+					"/sbin",
+				]
+			: ["/usr/local/bin", "/usr/bin", "/bin"];
+	const userDirs = [
+		".local/bin",
+		".npm-global/bin",
+		".openclaw/bin",
+		".nvm/current/bin",
+		"bin",
+	].map((dir) => join(home(), dir));
+	return [
+		...new Set([...shellDirs, dirname(command), ...systemDirs, ...userDirs].filter(isAbsolute)),
+	].join(":");
 }
 
 /** Root of the clawdi state tree (auth, environments, locks,
@@ -267,10 +308,12 @@ function currentDaemonInstallContext(opts: InstallOpts): DaemonInstallContext {
 				"and re-run install from the installed binary.",
 		);
 	}
-	return {
-		invocation,
-		environment: capturedEnv(opts, desktopRuntime, homebrewRuntime !== null),
-	};
+	const environment = capturedEnv(opts, desktopRuntime, homebrewRuntime !== null);
+	const os = platform();
+	if (os === "darwin" || os === "linux") {
+		environment.push({ key: "PATH", value: servicePath(invocation.command, os) });
+	}
+	return { invocation, environment };
 }
 
 export function install(opts: InstallOpts = {}): {

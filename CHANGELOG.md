@@ -18,6 +18,11 @@ database migration, CI, and implementation details.
 
 ## Unreleased
 
+- Self-managed OpenClaw sync reports why workspace discovery failed. On macOS
+  and Linux, `clawdi daemon install` captures OpenClaw and Node locations for
+  background sync. The dashboard shows how to refresh an existing installation
+  or resolve conflicting local skills.
+
 - Session uploads keep the API and runtime configuration available during slow
   object storage calls. Uploads release database connections while writing,
   recheck authorization and content ordering before publishing, and return a
