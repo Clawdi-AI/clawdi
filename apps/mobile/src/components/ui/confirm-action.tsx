@@ -1,7 +1,7 @@
 import { confirmActionClasses } from "@clawdi/shared/ui";
 import { API_ERROR_COPY } from "@clawdi/shared/view";
 import { BottomSheet } from "@expo/ui/community/bottom-sheet";
-import { useIsFocused } from "expo-router/react-navigation";
+import { useIsFocused } from "expo-router";
 import {
 	type ComponentProps,
 	cloneElement,

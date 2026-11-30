@@ -188,14 +188,13 @@ colors.
 
 ## Native patterns
 
-SDK contracts were checked against installed Expo 57.0.26, Expo Router 57.0.24,
-`@expo/ui` 57.0.21 and `react-native-screens` 4.26.2. Use public exports
+SDK contracts were checked against Expo 58.1, Expo Router 58.0.33,
+`@expo/ui` 58.0.30 and `react-native-screens` 4.30.1. Use public exports
 (`expo-router/native-stack`, `expo-router/react-navigation`).
 
 **Headers and actions** — `src/platform/navigation/native-header.tsx`,
 `header-actions{,.android}.tsx`, `signed-in-layout.tsx`. Each tab contains a
-native Stack. Root screens enable `headerLargeTitleEnabled` (the SDK 57 name
-for the deprecated `headerLargeTitle`). Titles use Web copy, shared color
+native Stack. Root screens enable `headerLargeTitleEnabled`. Titles use Web copy, shared color
 tokens and Geist. `PageHeader` and `SettingsPanelHeader` keep descriptions,
 identity/status/adornments; native stacks own titles and back controls.
 `PageHeader` accepts `headerActions` and `headerMenu` descriptors directly.
@@ -344,7 +343,7 @@ Sessions and Library use this pattern; bounded settings/forms use ScrollView.
 ```
 
 **Segments and insets** — `src/platform/navigation/segmented-control.tsx`
-uses SDK 57's native community segmented control on iOS and Compose
+uses the native community segmented control on iOS and Compose
 segmented buttons with shared colors/Geist on Android.
 For longer option sets, `scrollable` uses Compose's documented horizontal-scroll
 modifier and single-line labels; Project detail uses it. Memory categories (six

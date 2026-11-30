@@ -7,8 +7,7 @@ import {
 } from "@clawdi/shared/api";
 import { detailLayoutClasses, publicSessionClasses as styles } from "@clawdi/shared/ui";
 import { formatCount, publicSessionScopeLabel, relativeTime } from "@clawdi/shared/view";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useIsFocused } from "expo-router/react-navigation";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import Clock from "lucide-react-native/icons/clock";
 import MessageSquare from "lucide-react-native/icons/message-square";
 import { useEffect, useRef, useState } from "react";

@@ -37,8 +37,7 @@ import {
 	stoppedAgentDescription,
 } from "@clawdi/shared/view";
 import { focusManager, onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useRouter } from "expo-router";
-import { useIsFocused } from "expo-router/react-navigation";
+import { Redirect, useIsFocused, useRouter } from "expo-router";
 import FolderOpen from "lucide-react-native/icons/folder-open";
 import LifeBuoy from "lucide-react-native/icons/life-buoy";
 import MonitorPlay from "lucide-react-native/icons/monitor-play";

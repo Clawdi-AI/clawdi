@@ -17,13 +17,13 @@ mock.module("@/platform/auth/auth-client", () => ({ isDevAuthBypass: () => false
 const init = mock((options: ReactNativeOptions) => options);
 const captureException = mock();
 const wrap = mock((component: unknown) => component);
-const integration = { name: "ReactNavigation", registerNavigationContainer: mock() };
-const reactNavigationIntegration = mock(() => integration);
+const integration = { name: "ExpoRouter" };
+const expoRouterIntegration = mock(() => integration);
 mock.module("@sentry/react-native", () => ({
 	init,
 	captureException,
 	wrap,
-	reactNavigationIntegration,
+	expoRouterIntegration,
 }));
 
 const { loadMobileRuntimeConfig } = await import("../../src/lib/config/runtime");
@@ -39,7 +39,7 @@ expect(wrapRootLayout(root)).toBe(root);
 if (clawdi.sentryDsn) {
 	expect(init).toHaveBeenCalledTimes(1);
 	expect(init.mock.calls[0]?.[0].integrations).toEqual([integration]);
-	expect(reactNavigationIntegration).toHaveBeenCalledTimes(1);
+	expect(expoRouterIntegration).toHaveBeenCalledTimes(1);
 	const transaction = { type: "transaction", transaction: "vault-request" } as const;
 	expect(init.mock.calls[0]?.[0].beforeSendTransaction?.(transaction, {})).toBeNull();
 	if (process.env.EXPO_PUBLIC_CLAWDI_ENV) {
@@ -53,7 +53,7 @@ if (clawdi.sentryDsn) {
 	expect(wrap).toHaveBeenCalledTimes(1);
 } else {
 	expect(init).not.toHaveBeenCalled();
-	expect(reactNavigationIntegration).not.toHaveBeenCalled();
+	expect(expoRouterIntegration).not.toHaveBeenCalled();
 	expect(captureException).not.toHaveBeenCalled();
 	expect(wrap).not.toHaveBeenCalled();
 }

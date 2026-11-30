@@ -8,19 +8,15 @@ const dsn = typeof configuredDsn === "string" ? configuredDsn.trim() : "";
 const environment = process.env.EXPO_PUBLIC_CLAWDI_ENV;
 let pathname = "";
 
-export const navigationIntegration = dsn
-	? Sentry.reactNavigationIntegration({
-			enableTimeToInitialDisplay: !isRunningInExpoGo(),
-		})
-	: null;
-
-if (navigationIntegration) {
+if (dsn) {
 	Sentry.init({
 		dsn,
 		...(environment ? { environment } : {}),
 		sendDefaultPii: false,
 		tracesSampleRate: 0.1,
-		integrations: [navigationIntegration],
+		integrations: [
+			Sentry.expoRouterIntegration({ enableTimeToInitialDisplay: !isRunningInExpoGo() }),
+		],
 		enableNativeFramesTracking: !isRunningInExpoGo(),
 		beforeSend: (event) => scrubMobileEvent(event, pathname),
 		beforeSendTransaction: (event) => scrubMobileEvent(event, pathname),

@@ -220,6 +220,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_URL: ${{ vars.SENTRY_URL || 'https://sentry.io/' }}
         run: |
           if [[ -z "$SENTRY_AUTH_TOKEN" ]]; then
             echo "::warning::SENTRY_AUTH_TOKEN is unset; skipping Update source map upload."

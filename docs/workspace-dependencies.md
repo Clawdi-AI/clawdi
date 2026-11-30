@@ -1,8 +1,8 @@
 # Workspace Dependency Policy
 
-This is the Wave 1 dependency handoff for the Clawdi repository. It is a
-policy and audit record, not an approval to add the mobile app or to upgrade
-unrelated clients.
+> HISTORICAL - This is the original mobile dependency audit. See
+> [Mobile development](mobile-development.md#foundation-toolchain) for the
+> current Expo catalog and verification commands.
 
 ## Decision Summary
 
