@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { log } from "../serve/log";
 import { readRuntimeAppliedState, writeRuntimeAppliedState } from "./applied-state";
-import { gatewayOomProtectionLines } from "./oom-protection";
+import { gatewayOomProtectionLines, platformOomProtectionLines } from "./oom-protection";
 import { getRuntimePaths, type RuntimePaths } from "./paths";
 import {
 	clearSystemdActivationJournal,
@@ -495,6 +495,43 @@ for (const scope of ["system", "user"] as const) {
 		}
 	});
 }
+
+test("adding memory accounting to released OOM policies reloads both managers without restarting units", () => {
+	const f = fixture();
+	const daemonUnit = join(f.paths.systemdSystemRoot, daemon);
+	const releasedOom = "# ClawdiOOMProtection=v1\nOOMPolicy=continue\n# EndClawdiOOMProtection\n";
+	const daemonWithoutOom = readFileSync(daemonUnit, "utf8");
+	const gatewayHeader = `${GENERATED_RUNTIME_SYSTEMD_FILE_HEADER}\n[Service]\n`;
+	const gatewayEnvFile = `EnvironmentFile=/run/clawdi/systemd/env/${gateway}.env\n`;
+	writeFileSync(daemonUnit, `${daemonWithoutOom}${releasedOom}`);
+	writeFileSync(f.dropIn, `${gatewayHeader}${releasedOom}${gatewayEnvFile}`);
+	// Reproduce the released activation receipts without the current reader.
+	const activated = {
+		[daemon]: createHash("sha256")
+			.update(daemonWithoutOom)
+			.update(readFileSync(join(f.paths.systemdEnvRoot, `${daemon}.env`)))
+			.digest("hex"),
+		[gateway]: createHash("sha256")
+			.update(`${gatewayHeader}${gatewayEnvFile}`)
+			.update(environment)
+			.digest("hex"),
+	};
+	commit(f.paths, activated);
+	const before = readSystemdUnitSnapshot(f.paths);
+
+	writeFileSync(daemonUnit, `${daemonWithoutOom}${platformOomProtectionLines().join("\n")}\n`);
+	writeFileSync(f.dropIn, dropInContents(true));
+	expect(
+		applySystemdRuntimeUpdate(f.paths, before, readSystemdUnitSnapshot(f.paths), {
+			restartChangedUnits: true,
+		}),
+	).toMatchObject({ applied: true, activated, userUnitsChanged: [], systemUnitsChanged: [] });
+	const mutations = readFileSync(f.log, "utf8")
+		.trim()
+		.split("\n")
+		.filter((call) => !/^(?:--user )?(?:show|is-enabled)\b/.test(call));
+	expect(mutations).toEqual(["daemon-reload", "--user daemon-reload"]);
+});
 
 test("unknown directives inside OOM markers remain activation relevant", () => {
 	const f = fixture();
