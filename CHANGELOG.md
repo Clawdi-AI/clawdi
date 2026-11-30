@@ -18,11 +18,6 @@ database migration, CI, and implementation details.
 
 ## Unreleased
 
-- Self-managed OpenClaw sync reports why workspace discovery failed. On macOS
-  and Linux, `clawdi daemon install` captures OpenClaw and Node locations for
-  background sync. The dashboard shows how to refresh an existing installation
-  or resolve conflicting local skills.
-
 - Session uploads keep the API and runtime configuration available during slow
   object storage calls. Uploads release database connections while writing,
   recheck authorization and content ordering before publishing, and return a
@@ -84,6 +79,13 @@ not removed. `$host` is retained only as a hostname; URL/path fields stay
 filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
+
+### CLI 0.16.27
+
+- Self-managed OpenClaw sync reports why workspace discovery failed. On macOS
+  and Linux, `clawdi daemon install` captures OpenClaw and Node locations for
+  background sync. The dashboard shows how to refresh an existing installation
+  or resolve conflicting local skills.
 
 ### CLI 0.16.26
 
