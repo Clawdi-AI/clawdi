@@ -55,11 +55,9 @@ import {
 	assertDashboardSender,
 	DASHBOARD_PARTITION,
 	dashboardAuthRedirect,
-	dashboardClerkOrigins,
-	dashboardOrigin,
-	desktopDashboardConfig,
 	dashboardSessionIds,
 	dashboardWindowOptions,
+	desktopDashboardConfig,
 	readDesktopWebSession,
 	strictHttpsUrl,
 } from "./dashboard-window";

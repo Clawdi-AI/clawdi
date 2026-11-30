@@ -6,9 +6,9 @@ import {
 	dashboardAuthRedirect,
 	dashboardClerkOrigins,
 	dashboardOrigin,
-	desktopDashboardConfig,
 	dashboardSessionIds,
 	dashboardWindowOptions,
+	desktopDashboardConfig,
 	readDesktopWebSession,
 	strictHttpsUrl,
 } from "./dashboard-window";

@@ -3,7 +3,7 @@
 import json
 import logging
 import re
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal, Self
@@ -790,7 +790,7 @@ _MEMORY_EXTRACT_INSTRUCTIONS = (
 )
 
 
-async def _extract_legacy_mcp_user_id(request: Request, db: AsyncSession) -> str:
+async def _extract_legacy_mcp_user_id(request: Request) -> str:
     authorization = request.headers.get("authorization", "")
     if not authorization.startswith("Bearer "):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing auth token")
@@ -798,18 +798,13 @@ async def _extract_legacy_mcp_user_id(request: Request, db: AsyncSession) -> str
         user_id = verify_mcp_bridge_token(authorization[7:])
     except (jwt.PyJWTError, RuntimeError, ValueError):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token") from None
-    user = await db.scalar(select(User).where(User.clerk_id == user_id))
-    if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
-    await assert_active_user_or_401(db, user.id)
+    async with async_session_factory() as db:
+        user_id_in_db = await db.scalar(select(User.id).where(User.clerk_id == user_id))
+        if user_id_in_db is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
+        await assert_active_user_or_401(db, user_id_in_db)
     record_authenticated_request("mcp_bridge_token", "mcp_bridge")
     return user_id
-
-
-async def _get_mcp_bridge_session() -> AsyncGenerator[AsyncSession, None]:
-    """Open a short auth-only session before the upstream MCP call."""
-    async with async_session_factory() as db:
-        yield db
 
 
 # Deprecated compatibility bridge for legacy clients. Keep hidden from OpenAPI;
@@ -817,10 +812,9 @@ async def _get_mcp_bridge_session() -> AsyncGenerator[AsyncSession, None]:
 @router.post("/composio", include_in_schema=False)
 async def mcp_composio_post(
     request: Request,
-    db: AsyncSession = Depends(_get_mcp_bridge_session),
+    user_id: str = Depends(_extract_legacy_mcp_user_id),
 ) -> JsonObject:
     record_pre_handler(request.scope)
-    user_id = await _extract_legacy_mcp_user_id(request, db)
     with request_stage(request.scope, "mcp_body_read_ms"):
         body = await _read_request_json(request)
     method, category = _mcp_classification(body, legacy=True)

@@ -2381,7 +2381,7 @@
   ],
   "POST /api/mcp/composio": [
     [
-      "app.routes.mcp_bridge._get_mcp_bridge_session"
+      "app.routes.mcp_bridge._extract_legacy_mcp_user_id"
     ]
   ],
   "POST /api/me/invitations/{invitation_id}/accept": [
@@ -3033,7 +3033,7 @@
   ],
   "POST /v1/mcp/composio": [
     [
-      "app.routes.mcp_bridge._get_mcp_bridge_session"
+      "app.routes.mcp_bridge._extract_legacy_mcp_user_id"
     ]
   ],
   "POST /v1/me/invitations/{invitation_id}/accept": [
