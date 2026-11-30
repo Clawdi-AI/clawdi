@@ -91,7 +91,20 @@ sidecar_healthcheck() {
 	local session_id="${1:-}"
 	kamal accessory exec whatsapp-baileys --reuse \
 		"node /app/packages/whatsapp-baileys-sidecar/dist/healthcheck.js${session_id:+ ${session_id}}" \
-		>/dev/null 2>&1
+		</dev/null >/dev/null 2>&1
+}
+
+probe_session_baseline() {
+	local session_id="$1" attempt
+	for attempt in 1 2 3; do
+		if sidecar_healthcheck "${session_id}"; then
+			return 0
+		fi
+		if [[ "${attempt}" != 3 ]]; then
+			sleep 2
+		fi
+	done
+	return 1
 }
 
 session_recovery_baseline_captured=false
@@ -107,7 +120,7 @@ capture_session_recovery_baseline() {
 	while IFS= read -r session_id; do
 		[[ -n "${session_id}" ]] || continue
 		# Without a running sidecar, keep the strict recovery gate for every session.
-		if [[ "${sidecar_running}" != true ]] || sidecar_healthcheck "${session_id}"; then
+		if [[ "${sidecar_running}" != true ]] || probe_session_baseline "${session_id}"; then
 			recovery_session_ids+=("${session_id}")
 		else
 			echo "WARNING: managed WhatsApp session ${session_id} was not healthy before restart; not gating deploy" >&2

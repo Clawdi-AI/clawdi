@@ -71,8 +71,14 @@ case "$*" in
    esac ;;
  *"healthcheck.js ${UNHEALTHY_SESSION_ID}") exit 1 ;;
  *"healthcheck.js ${HEALTHY_SESSION_ID}")
-   if [[ "${SCENARIO}" == recovery_failure && -f "${FAKE_LOG}.sidecar-rebooted" ]]; then
-     exit 1
+   # Simulate an exec client that reads stdin. It must never consume a session ID.
+   IFS= read -r -t 1 _ || true
+   if [[ "${SCENARIO}" == recovery_failure ]]; then
+     [[ ! -f "${FAKE_LOG}.sidecar-rebooted" ]] || exit 1
+     if [[ ! -f "${FAKE_LOG}.baseline-failed-once" ]]; then
+       touch "${FAKE_LOG}.baseline-failed-once"
+       exit 1
+     fi
    fi
    if [[ -f "${FAKE_LOG}.sidecar-stopped" && ! -f "${FAKE_LOG}.sidecar-rebooted" ]]; then
      exit 1
@@ -123,7 +129,7 @@ check_mixed_recovery() {
 	mapfile -t healthy_probes < <(grep -n "healthcheck.js ${HEALTHY_SESSION_ID}$" "$log" | cut -d: -f1)
 	[[ "${#healthy_probes[@]}" == 2 ]]
 	[[ "${healthy_probes[0]}" -lt "$first_disruption" && "${healthy_probes[1]}" -gt "$ready" ]]
-	[[ "$(grep -c "healthcheck.js ${UNHEALTHY_SESSION_ID}$" "$log")" == 1 ]]
+	[[ "$(grep -c "healthcheck.js ${UNHEALTHY_SESSION_ID}$" "$log")" == 3 ]]
 	grep -Fxq "WARNING: managed WhatsApp session ${UNHEALTHY_SESSION_ID} was not healthy before restart; not gating deploy" "${log}.stderr"
 }
 
@@ -180,7 +186,7 @@ stopped_disabled="$(run stopped_disabled false)"
 grep -q 'accessory reboot whatsapp-baileys' "$stopped_disabled"
 
 recovery_failure="$(run_failure recovery_failure)"
-[[ "$(grep -c "healthcheck.js ${HEALTHY_SESSION_ID}$" "$recovery_failure")" == 31 ]]
+[[ "$(grep -c "healthcheck.js ${HEALTHY_SESSION_ID}$" "$recovery_failure")" == 32 ]]
 grep -Fxq "Managed WhatsApp session failed post-restart recovery: ${HEALTHY_SESSION_ID}" "${recovery_failure}.stderr"
 
 namespace_drift="$(run namespace_drift true)"

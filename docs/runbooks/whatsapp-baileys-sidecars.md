@@ -194,8 +194,9 @@ cannot make a later commit miss a pending sidecar change. A sidecar restart
 verifies the full-SHA image and authenticated UDS healthcheck. It also requires
 recovery for active managed Shared sessions with a verified phone identity in
 PostgreSQL that passed the session healthcheck before the restart. Sessions
-that fail the pre-restart probe produce a warning. If the sidecar was already
-stopped or absent, every eligible session must pass the post-restart check.
+that fail all three pre-restart probes produce a warning. If the sidecar was
+already stopped or absent, every eligible session must pass the post-restart
+check.
 Only then does the workflow deploy the new backend and channels worker. The
 singleton uses the clean fixed `/home/phala/clawdi-whatsapp/state` root and
 stores each session directly at `/data/<provider-session-id>`.
