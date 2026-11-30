@@ -939,11 +939,20 @@ export async function fulfillJson(route: Route, body: unknown, status = 200) {
 	await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
 
-export async function stubCompletedStripeCheckout(page: Page) {
-	await page.addInitScript(() => {
+export async function stubCompletedStripeCheckout(page: Page, cardlessTrial = false) {
+	await page.addInitScript((cardlessTrial) => {
 		const mockStripe = Object.assign(
 			() => {
-				const session = { canConfirm: true, status: { type: "open" } };
+				const session = {
+					canConfirm: !cardlessTrial,
+					recurring: cardlessTrial ? { trial: { trialPeriodDays: 7 } } : null,
+					status: { type: "open" },
+					total: {
+						total: cardlessTrial
+							? { amount: "$0.00", minorUnitsAmount: 0 }
+							: { amount: "$5.00", minorUnitsAmount: 500 },
+					},
+				};
 				const actions = {
 					getSession: () => session,
 					confirm: async () => ({
@@ -959,7 +968,18 @@ export async function stubCompletedStripeCheckout(page: Page) {
 					_registerWrapper: () => undefined,
 					initCheckoutElementsSdk: () => ({
 						loadActions: async () => ({ type: "success", actions }),
-						on: () => undefined,
+						on: (event: string, listener: (value: typeof session) => void) => {
+							if (cardlessTrial && event === "change") {
+								window.addEventListener(
+									"stripe-checkout-ready",
+									() => {
+										session.canConfirm = true;
+										listener({ ...session });
+									},
+									{ once: true },
+								);
+							}
+						},
 						changeAppearance: () => undefined,
 						loadFonts: () => undefined,
 						createExpressCheckoutElement: () => ({
@@ -981,10 +1001,10 @@ export async function stubCompletedStripeCheckout(page: Page) {
 					}),
 				};
 			},
-			{ version: "dahlia" },
+			{ version: "endive" },
 		);
 		Object.defineProperty(window, "Stripe", { configurable: true, value: mockStripe });
-	});
+	}, cardlessTrial);
 }
 
 export async function stubWalletStripeSetup(page: Page) {
