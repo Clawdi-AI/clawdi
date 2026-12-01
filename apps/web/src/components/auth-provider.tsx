@@ -1,5 +1,6 @@
 import { ClerkProvider } from "@clerk/tanstack-react-start";
-import { shadcn } from "@clerk/themes";
+import { ui } from "@clerk/ui";
+import { shadcn } from "@clerk/ui/themes";
 import { useRouter } from "@tanstack/react-router";
 import { env } from "@/lib/env";
 
@@ -10,8 +11,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 	return (
 		<ClerkProvider
+			ui={ui}
 			nonce={nonce}
-			appearance={shadcn}
+			appearance={{ theme: shadcn }}
 			publishableKey={env.VITE_CLERK_PUBLISHABLE_KEY}
 			signInFallbackRedirectUrl="/"
 			signInUrl="/sign-in"
