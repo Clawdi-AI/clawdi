@@ -74,6 +74,7 @@ describe("runtime manifest datasource", () => {
 			[
 				"#!/bin/sh",
 				`printf '%s\\n' "$*" >> '${openclawCommand}'`,
+				'if [ "$1 $2" = "config schema" ]; then printf \'{"type":"object","properties":{}}\\n\'; exit 0; fi',
 				'if [ "$1 $2 $3" = "config patch --stdin" ]; then',
 				`  cat > '${openclawPatch}'`,
 				"  exit 0",
@@ -149,7 +150,10 @@ describe("runtime manifest datasource", () => {
 		const convergence = convergeRuntimeManifest(loaded, getRuntimePaths());
 
 		expect(convergence.installErrors).toEqual([]);
-		expect(readFileSync(openclawCommand, "utf-8").trim()).toBe("config patch --stdin");
+		expect(readFileSync(openclawCommand, "utf-8").trim().split("\n")).toEqual([
+			"config schema",
+			"config patch --stdin",
+		]);
 		expect(JSON.parse(readFileSync(openclawPatch, "utf-8"))).toEqual({
 			agents: {
 				defaults: {
@@ -949,6 +953,7 @@ describe("runtime manifest datasource", () => {
 				"#!/bin/sh",
 				'if [ "$1" = "--version" ]; then printf "OpenClaw test-version\\n"; exit 0; fi',
 				`printf '%s\\n' "$*" >> '${openclawCommand}'`,
+				'if [ "$1 $2" = "config schema" ]; then printf \'{"type":"object","properties":{}}\\n\'; exit 0; fi',
 				'if [ "$1 $2 $3" = "config patch --stdin" ]; then',
 				`  [ ! -e '${configPatchFailure}' ] || exit 73`,
 				`  count=$(cat '${patchCount}' 2>/dev/null || printf '0')`,
@@ -1068,7 +1073,10 @@ describe("runtime manifest datasource", () => {
 		expect(JSON.parse(readFileSync(openclawConfig, "utf8")).gateway.auth.token).toBe(
 			"stale-installer-token",
 		);
-		expect(readFileSync(openclawCommand, "utf8").trim()).toBe("config patch --stdin");
+		expect(readFileSync(openclawCommand, "utf8").trim().split("\n")).toEqual([
+			"config schema",
+			"config patch --stdin",
+		]);
 		expect(existsSync(installerToken)).toBe(false);
 		expect(existsSync(unitPath)).toBe(false);
 		expect(existsSync(gatewayEnvPath)).toBe(false);
@@ -1080,7 +1088,9 @@ describe("runtime manifest datasource", () => {
 
 		expect(convergence.installErrors).toEqual([]);
 		expect(readFileSync(openclawCommand, "utf-8").trim().split("\n")).toEqual([
+			"config schema",
 			"config patch --stdin",
+			"config schema",
 			"config patch --stdin",
 			"gateway install --force --json",
 		]);
@@ -1130,7 +1140,9 @@ describe("runtime manifest datasource", () => {
 			executeOfficialServiceInstallers: true,
 		});
 		expect(idempotent.installErrors).toEqual([]);
-		expect(readFileSync(openclawCommand, "utf8")).toBe(commandsAfterConvergence);
+		expect(readFileSync(openclawCommand, "utf8")).toBe(
+			`${commandsAfterConvergence}config schema\n`,
+		);
 		expect(statSync(openclawConfig).mtimeMs).toBe(configMtime);
 		expect(statSync(gatewayEnvPath).mtimeMs).toBe(envMtime);
 
@@ -1139,7 +1151,8 @@ describe("runtime manifest datasource", () => {
 			executeOfficialServiceInstallers: true,
 		});
 		expect(reinstalled.installErrors).toEqual([]);
-		expect(readFileSync(openclawCommand, "utf8").trim().split("\n").slice(-1)).toEqual([
+		expect(readFileSync(openclawCommand, "utf8").trim().split("\n").slice(-2)).toEqual([
+			"config schema",
 			"gateway install --force --json",
 		]);
 		expect(readFileSync(installerToken, "utf8")).toBe("gateway-token\n");
@@ -1155,7 +1168,8 @@ describe("runtime manifest datasource", () => {
 			executeOfficialServiceInstallers: true,
 		});
 		expect(rotated.installErrors).toEqual([]);
-		expect(readFileSync(openclawCommand, "utf8").trim().split("\n").slice(-1)).toEqual([
+		expect(readFileSync(openclawCommand, "utf8").trim().split("\n").slice(-2)).toEqual([
+			"config schema",
 			"config patch --stdin",
 		]);
 		expect(JSON.parse(readFileSync(openclawConfig, "utf8")).gateway.auth.token).toBe(
