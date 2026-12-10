@@ -1677,6 +1677,15 @@ store. A config-patch failure aborts convergence before service installation or
 systemd activation. A changed token updates the official config and restarts the
 gateway; an unchanged token does not rewrite the config or restart the gateway.
 
+When the installed OpenClaw config schema exposes the device-pair plugin's
+`publicUrl` setting, the same hosted apply writes a `wss://` URL using the first
+Control UI allowed origin's host and the Control UI base path, if set. This gives
+`openclaw qr` a public endpoint for mobile pairing and refreshes the Control UI's
+activation proof with the applied config. On path-prefixed deployments, use
+`openclaw qr` to preserve the prefix because the `/pair` chat command emits an
+origin-only URL. See the upstream [device-pair plugin reference](https://docs.openclaw.ai/plugins/reference/device-pair)
+and [QR CLI documentation](https://docs.openclaw.ai/cli/qr#gateway-url-resolution).
+
 Direct OpenClaw exposure remains fail closed behind the typed
 `openclaw-native-auth-v1` capability and an available
 managed gateway token. Hosted returns a clean endpoint plus an explicit token
