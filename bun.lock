@@ -175,7 +175,7 @@
     },
     "packages/cli": {
       "name": "clawdi",
-      "version": "0.16.27",
+      "version": "0.16.28",
       "bin": {
         "clawdi": "bin/clawdi.mjs",
       },
