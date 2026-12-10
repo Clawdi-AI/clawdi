@@ -18,9 +18,6 @@ database migration, CI, and implementation details.
 
 ## Unreleased
 
-- Hosted Clawdi services store their Node compile cache outside tenant storage
-  and reclaim space from the old root-owned cache.
-
 - Session uploads keep the API and runtime configuration available during slow
   object storage calls. Uploads release database connections while writing,
   recheck authorization and content ordering before publishing, and return a
@@ -82,6 +79,14 @@ not removed. `$host` is retained only as a hostname; URL/path fields stay
 filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
+
+### CLI 0.16.29
+
+- Hosted runtimes now store the CLI's Node compile cache under
+  `/var/cache/clawdi` and remove the legacy root-owned cache from the tenant's
+  `/tmp`. The management sidecar restarts once when this update is applied,
+  while the agent gateway stays running. The runtime watcher moves to the new
+  cache path at its next CLI handoff.
 
 ### CLI 0.16.28
 
