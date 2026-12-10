@@ -80,6 +80,14 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.28
+
+- **Hosted OpenClaw mobile pairing:** pairing QR codes now use the deployment's
+  public `wss://` address, including its path prefix, instead of an internal
+  container address. Existing deployments pick this up on their next sync
+  without a gateway restart. On path-prefixed deployments, use `openclaw qr`;
+  the `/pair` chat command still returns an origin-only URL.
+
 ### CLI 0.16.27
 
 - Self-managed OpenClaw sync reports why workspace discovery failed. On macOS
