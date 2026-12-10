@@ -352,6 +352,7 @@ export function clearTenantToolLocationOverrides(env: NodeJS.ProcessEnv): void {
 		"npm_config_prefix",
 		"NPM_CONFIG_CACHE",
 		"npm_config_cache",
+		"NODE_COMPILE_CACHE",
 		"XDG_CONFIG_HOME",
 		"XDG_CACHE_HOME",
 		"XDG_DATA_HOME",

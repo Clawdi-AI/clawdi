@@ -572,18 +572,27 @@ for (const needDaemonReload of ["no", "yes"] as const) {
 	});
 }
 
-test("Clawdi-owned base-unit changes restart active services", () => {
+test("a daemon compile cache change restarts the daemon and leaves the gateway running", () => {
 	const f = fixture();
 	writeFileSync(f.dropIn, dropInContents(true));
 	const before = readSystemdUnitSnapshot(f.paths);
 	commit(f.paths, Object.fromEntries([...before.system, ...before.user]));
+	const daemonUnit = join(f.paths.systemdSystemRoot, daemon);
 	writeFileSync(
-		join(f.paths.systemdSystemRoot, daemon),
-		"[Service]\nExecStart=/usr/bin/clawdi serve --changed\n",
+		daemonUnit,
+		`${readFileSync(daemonUnit, "utf8")}Environment="NODE_COMPILE_CACHE=/var/cache/clawdi/node-compile-cache"\n`,
 	);
 	const apply = applySystemdRuntimeUpdate(f.paths, before, readSystemdUnitSnapshot(f.paths), {});
-	expect(apply).toMatchObject({ applied: true, systemUnitsChanged: [daemon] });
-	expect(readFileSync(f.log, "utf8")).toContain(`restart ${daemon}`);
+	expect(apply).toMatchObject({
+		applied: true,
+		systemUnitsChanged: [daemon],
+		userUnitsChanged: [],
+	});
+	const mutations = readFileSync(f.log, "utf8")
+		.trim()
+		.split("\n")
+		.filter((call) => !/^(?:--user )?(?:show|is-enabled)\b/.test(call));
+	expect(mutations).toEqual(["daemon-reload", `restart ${daemon}`]);
 });
 
 for (const activeState of ["inactive", "failed"] as const) {

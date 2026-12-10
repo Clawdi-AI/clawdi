@@ -144,6 +144,10 @@ import {
 import { runtimeRunConfigId, writeRuntimeRunConfig } from "./run-config";
 import { runtimeImpactRevision, runtimeProviderRevision } from "./runtime-impact-revision";
 import {
+	evictPreviousRuntimeNodeCompileCache,
+	removeLegacyRuntimeNodeCompileCache,
+} from "./runtime-node-compile-cache";
+import {
 	installOfficialRuntimeService,
 	planOfficialRuntimeServices,
 	publishRetainedOpenClawEnvironment,
@@ -1488,6 +1492,7 @@ function commitRuntimeConvergence(
 		},
 		transfers: commitProviderTransfers(context.providerOwnership.transfers),
 	});
+	evictPreviousRuntimeNodeCompileCache(paths);
 	if (
 		manifest.runtimes.openclaw?.enabled === true &&
 		state.previousOpenClawCredentialGeneration !== null
@@ -1562,6 +1567,7 @@ export function convergeRuntimeManifest(
 	const { context, state } = profileRuntimeStep("converge.initialize", () =>
 		initializeRuntimeConvergence(load, paths, opts),
 	);
+	removeLegacyRuntimeNodeCompileCache();
 	loadPersistedStepRevisions(paths, openClawHotApplyEnabled() || egressSnapshotEnabled(paths));
 	try {
 		if (load.manifest.providerHandoffs?.length)

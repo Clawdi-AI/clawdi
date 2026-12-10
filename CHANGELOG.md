@@ -18,6 +18,9 @@ database migration, CI, and implementation details.
 
 ## Unreleased
 
+- Hosted Clawdi services store their Node compile cache outside tenant storage
+  and reclaim space from the old root-owned cache.
+
 - Session uploads keep the API and runtime configuration available during slow
   object storage calls. Uploads release database connections while writing,
   recheck authorization and content ordering before publishing, and return a
