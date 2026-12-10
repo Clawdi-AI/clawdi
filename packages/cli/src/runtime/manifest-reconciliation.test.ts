@@ -4580,6 +4580,9 @@ writeFileSync(${JSON.stringify(configPath)}, JSON.stringify({auth:{concurrent:"n
 
 		const initial = converge(activeManifest, "000000");
 		expect(initial.installErrors).toEqual([]);
+		expect(readFileSync(sidecarUnit, "utf8")).toContain(
+			`Environment="NODE_COMPILE_CACHE=${paths.cacheRoot}/node-compile-cache"`,
+		);
 		const renderedGatewayUnit = initial.outputs.systemdUserUnits[0];
 		if (!renderedGatewayUnit) throw new Error("active runtime did not render a gateway unit");
 		const gatewayUnitName = renderedGatewayUnit.split("/").at(-1);

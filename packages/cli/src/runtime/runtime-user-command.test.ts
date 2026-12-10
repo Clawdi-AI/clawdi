@@ -85,6 +85,7 @@ test("tenant tools inherit HOME but not platform location overrides", () => {
 		HOME: "/home/clawdi",
 		NPM_CONFIG_PREFIX: "/platform/npm",
 		npm_config_cache: "/platform/cache",
+		NODE_COMPILE_CACHE: "/platform/node-compile-cache",
 		XDG_CONFIG_HOME: "/platform/config",
 		XDG_CACHE_HOME: "/platform/xdg-cache",
 		XDG_DATA_HOME: "/platform/data",

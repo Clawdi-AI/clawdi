@@ -1192,6 +1192,12 @@ esac
 		expect(runtimeWatchUnit).toContain("StateDirectoryMode=0700");
 		expect(runtimeWatchUnit).toContain("CacheDirectory=clawdi");
 		expect(runtimeWatchUnit).toContain("CacheDirectoryMode=0700");
+		const daemonUnit = readFileSync(join(paths.systemdSystemRoot, "clawdi-daemon.service"), "utf8");
+		for (const unit of [daemonUnit, runtimeWatchUnit]) {
+			expect(unit).toContain(
+				`Environment="NODE_COMPILE_CACHE=${paths.cacheRoot}/node-compile-cache"`,
+			);
+		}
 		// The boot-level runtime root must outlive this generated watcher unit.
 		expect(runtimeWatchUnit).not.toContain("\nRuntimeDirectory=");
 		expect(runtimeWatchUnit).not.toContain("\nRuntimeDirectoryMode=");
@@ -1207,6 +1213,7 @@ esac
 		expect(runtimeWatchEnv).not.toContain("BYOK_SERVICE_SECRET");
 		expect(runtimeWatchEnv).not.toContain("NON_SECRET_RUNTIME_SETTING");
 		for (const unit of [hermesUnit, dashboardUnit, openclawUnit]) {
+			expect(unit).not.toContain("NODE_COMPILE_CACHE");
 			expect(unit).not.toContain("clawdi run --");
 			expect(unit).not.toContain("supervisord");
 			expect(unit).not.toContain("test-token");

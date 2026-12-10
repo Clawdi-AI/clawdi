@@ -56,6 +56,7 @@ import {
 	runtimeServiceProgramRevision,
 	runtimeSidecarProgramRevision,
 } from "./runtime-impact-revision";
+import { runtimeNodeCompileCachePath } from "./runtime-node-compile-cache";
 import {
 	commandResolvable,
 	executableExists,
@@ -642,8 +643,6 @@ function writeSystemdUnit(input: {
 					"ConfigurationDirectoryMode=0700",
 					`StateDirectory=${SYSTEMD_PLATFORM_DIRECTORY}`,
 					"StateDirectoryMode=0700",
-					`CacheDirectory=${SYSTEMD_PLATFORM_DIRECTORY}`,
-					"CacheDirectoryMode=0700",
 					// Runtime state is prepared before convergence: the boot prep unit owns
 					// the production root for the entire boot, while ensureRuntimeStateDirs()
 					// creates non-default roots. Do not bind the shared root to this service.
@@ -692,9 +691,19 @@ function writeSystemdUnit(input: {
 function writeSystemdSystemUnit(
 	input: Omit<Parameters<typeof writeSystemdUnit>[0], "root" | "owner" | "wantedBy">,
 ): string {
+	const runsCli = input.command === input.paths.cliManagedBin;
 	return writeSystemdUnit({
 		...input,
-		extraServiceLines: [...(input.extraServiceLines ?? []), ...platformOomProtectionLines()],
+		unitEnv: runsCli
+			? { ...input.unitEnv, NODE_COMPILE_CACHE: runtimeNodeCompileCachePath(input.paths) }
+			: input.unitEnv,
+		extraServiceLines: [
+			...(runsCli
+				? [`CacheDirectory=${SYSTEMD_PLATFORM_DIRECTORY}`, "CacheDirectoryMode=0700"]
+				: []),
+			...(input.extraServiceLines ?? []),
+			...platformOomProtectionLines(),
+		],
 		root: input.paths.systemdSystemRoot,
 		owner: "root",
 		wantedBy: "multi-user.target",

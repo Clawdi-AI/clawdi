@@ -2044,6 +2044,7 @@ and ephemeral runtime handoffs. Important outputs include:
 | `/var/lib/clawdi/committed-runtime/manifest.last-good.json` | Manifest compatibility mirror |
 | `/var/lib/clawdi/committed-runtime/runtime-secrets.last-good.json` | Root-only secret compatibility mirror |
 | `/var/cache/clawdi/npm/` | Managed CLI npm download cache |
+| `/var/cache/clawdi/node-compile-cache/` | Disposable Node compile cache for root CLI system services |
 | `/run/clawdi/secrets/*` | Short-lived root/egress service secret files |
 | `/run/clawdi/systemd/env/*.service.env` | Root-owned system-service env files or tenant-owned `0600` user-service env handoffs |
 | `/run/clawdi/egress/systemd/ca.pem` | Deliberately published root:tenant-group `0640` transparent-egress CA bundle |
@@ -2060,6 +2061,12 @@ while the next content and compatibility mirrors are written and synced;
 only the subsequent applied-record commit promotes the next content. Successful
 commits remove obsolete content files. An interrupted write cannot promote a
 mixed pair or uncommitted snapshot.
+
+The CLI clears the system-services compile cache after reconciling a new CLI
+version. Each root reconciliation also removes the legacy root-owned
+`/tmp/node-compile-cache` directory when it is safe to remove. The runtime
+watcher adopts the new cache path at its next normal restart after the unit
+definition is updated, typically at the following CLI handoff.
 
 Hosted readers use the SHA-selected snapshot and the durable pair under
 `/var/lib/clawdi/committed-runtime`, checking the applied content hash,
