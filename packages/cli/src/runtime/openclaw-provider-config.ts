@@ -382,19 +382,7 @@ function openClawMemorySearchLayout(
 		}
 	}
 
-	const result = spawnRuntimeUserCommand(commandPath, ["config", "schema"], home, workspaceRoot, {
-		timeoutMs: OPENCLAW_SCHEMA_PROBE_TIMEOUT_MS,
-		maxBufferBytes: OPENCLAW_SCHEMA_PROBE_MAX_BYTES,
-	});
-	if (result.status !== 0) {
-		throw new Error("installed OpenClaw config schema is unavailable");
-	}
-	let schema: unknown;
-	try {
-		schema = JSON.parse(String(result.stdout));
-	} catch {
-		throw new Error("installed OpenClaw config schema is malformed");
-	}
+	const schema = readOpenClawConfigSchema(commandPath, home, workspaceRoot);
 	const topLevel = jsonSchemaHasPropertyPath(schema, ["memory", "search"]);
 	const agentsDefaults = jsonSchemaHasPropertyPath(schema, ["agents", "defaults", "memorySearch"]);
 	if (topLevel === agentsDefaults) {
@@ -406,6 +394,27 @@ function openClawMemorySearchLayout(
 		recordPersistedStepRevision(persistedKey, `${revision}\n${layout}`);
 	}
 	return layout;
+}
+
+function readOpenClawConfigSchema(
+	command: string,
+	home: string,
+	workspaceRoot: string,
+	environment?: Record<string, string>,
+): unknown {
+	const result = spawnRuntimeUserCommand(command, ["config", "schema"], home, workspaceRoot, {
+		environment,
+		timeoutMs: OPENCLAW_SCHEMA_PROBE_TIMEOUT_MS,
+		maxBufferBytes: OPENCLAW_SCHEMA_PROBE_MAX_BYTES,
+	});
+	if (result.status !== 0) {
+		throw new Error("installed OpenClaw config schema is unavailable");
+	}
+	try {
+		return JSON.parse(String(result.stdout));
+	} catch {
+		throw new Error("installed OpenClaw config schema is malformed");
+	}
 }
 
 function jsonSchemaHasPropertyPath(schema: unknown, path: readonly string[]): boolean {
@@ -421,6 +430,7 @@ export function openClawGatewayHostedPatch(
 	manifest: RuntimeManifest,
 	secretValues: Record<string, string> | undefined,
 	ownerBrowserBootstrapSupported: boolean,
+	readInstalledSchema?: () => unknown,
 ): Record<string, unknown> | null {
 	const allowedOrigins = openClawControlUiAllowedOrigins(manifest);
 	const trustedProxies = openClawGatewayTrustedProxies(manifest);
@@ -435,7 +445,23 @@ export function openClawGatewayHostedPatch(
 		throw new Error("OpenClaw native gateway token is unavailable");
 	}
 	if (allowedOrigins.length === 0 && !gatewayToken && !manifest.locale) return null;
+	const basePath = openClawControlUiBasePath(manifest);
+	const [origin] = allowedOrigins;
+	const pairingPublicUrl =
+		origin &&
+		jsonSchemaHasPropertyPath(readInstalledSchema?.(), [
+			"plugins",
+			"entries",
+			"device-pair",
+			"config",
+			"publicUrl",
+		])
+			? `wss://${new URL(origin).host}${basePath === "/" ? "" : basePath}`
+			: null;
 	return {
+		...(pairingPublicUrl
+			? { plugins: { entries: { "device-pair": { config: { publicUrl: pairingPublicUrl } } } } }
+			: {}),
 		...(manifest.locale
 			? {
 					agents: {
@@ -465,7 +491,7 @@ export function openClawGatewayHostedPatch(
 										allowedOrigins,
 										...(nativeAuth
 											? {
-													basePath: openClawControlUiBasePath(manifest),
+													basePath,
 													dangerouslyAllowHostHeaderOriginFallback: false,
 													dangerouslyDisableDeviceAuth: ownerBrowserBootstrapSupported
 														? null
@@ -536,7 +562,18 @@ export function applyOpenClawGatewayHostedProjection(
 	ownerBrowserBootstrapSupported: boolean,
 	environment: Record<string, string> = {},
 ): void {
-	const patch = openClawGatewayHostedPatch(manifest, secretValues, ownerBrowserBootstrapSupported);
+	const patch = openClawGatewayHostedPatch(
+		manifest,
+		secretValues,
+		ownerBrowserBootstrapSupported,
+		() => {
+			try {
+				return readOpenClawConfigSchema(command, context.home, workspaceRoot, environment);
+			} catch {
+				return null;
+			}
+		},
+	);
 	if (!patch || openClawConfigPatchIsApplied(context, patch)) return;
 	if (context.configMutationState.transaction) {
 		applyOpenClawContextMergePatch(context, patch, workspaceRoot);

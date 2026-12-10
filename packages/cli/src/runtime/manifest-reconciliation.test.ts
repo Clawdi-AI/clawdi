@@ -91,6 +91,7 @@ import {
 } from "./manifest-resources";
 import { runtimeProgramRevisionForManifest } from "./manifest-runtime-state";
 import { parseHostedRuntimeBundleV2, type RuntimeManifestLoad } from "./manifest-source";
+import { readComponentServiceState } from "./observed";
 import { gcOpenClawFileSecrets, projectOpenClawProviderFileSecrets } from "./openclaw-file-secrets";
 import { preinstallOpenClawBundledSkill } from "./openclaw-preinstallation";
 import { recordOpenClawPreinstalledService } from "./openclaw-preinstalled-service";
@@ -147,6 +148,21 @@ const TEST_HOSTED_SECRET_VALUES = {
 	"secret://clawdi/auth-token": "test-auth-token",
 	"secret://runtime/openclaw/gateway-token": "gateway-token",
 	"secret://tool.codex.apiKey": "test-codex-provider-key",
+};
+const OPENCLAW_DEVICE_PAIR_SCHEMA = {
+	properties: {
+		plugins: {
+			properties: {
+				entries: {
+					properties: {
+						"device-pair": {
+							properties: { config: { properties: { publicUrl: { type: "string" } } } },
+						},
+					},
+				},
+			},
+		},
+	},
 };
 const TEST_HOSTED_CODEX_TOOLING = {
 	codex: {
@@ -752,6 +768,7 @@ function writeFakeGatewayCli(input: {
 	runtime: "openclaw" | "hermes";
 	unitPath: string;
 	configPatchPath?: string;
+	configSchema?: Record<string, unknown>;
 	failInstall?: boolean;
 	skillInstallSourceLog?: string;
 	commandLog?: string;
@@ -774,7 +791,7 @@ case "$*" in
 		HOME='${home}' exec '${process.execPath}' '${HERMES_CONFIG_CLI_MOCK}' "$@"
 		;;
 	"config schema")
-		printf '%s\n' '{"type":"object","properties":{"memory":{"type":"object","properties":{"search":{"type":"object"}}}}}'
+		printf '%s\n' '${JSON.stringify(input.configSchema ?? { properties: { memory: { properties: { search: { type: "object" } } } } })}'
 		;;
   "gateway install --force --json"|"gateway install --force --no-start-now"|"gateway install")
     ${
@@ -1897,7 +1914,7 @@ describe("runtime manifest reconciliation invariants", () => {
 		expect(patch).not.toHaveProperty("gateway.trustedProxies");
 	});
 
-	test("preserves canonical OpenClaw Control UI origins through gateway projection", () => {
+	test("preserves canonical OpenClaw Control UI origins and sets the subdomain pairing URL", () => {
 		const paths = tempRuntimePaths();
 		const openclawBin = join(paths.userHome, ".local", "bin", "openclaw");
 		const patchPath = join(paths.serviceStateRoot, "openclaw-gateway-patch.json");
@@ -1920,6 +1937,10 @@ describe("runtime manifest reconciliation invariants", () => {
 				`  cat > '${patchPath}'`,
 				"  exit 0",
 				"fi",
+				'if [ "$1 $2" = "config schema" ]; then',
+				`  printf '%s\\n' '${JSON.stringify(OPENCLAW_DEVICE_PAIR_SCHEMA)}'`,
+				"  exit 0",
+				"fi",
 				"exit 0",
 				"",
 			].join("\n"),
@@ -1930,6 +1951,7 @@ describe("runtime manifest reconciliation invariants", () => {
 			hostedManifestFixture({
 				system: hostedSystemFixture({
 					openclawControlUiAllowedOrigins: allowedOrigins,
+					openclawControlUiBasePath: "/",
 				}),
 				runtimes: {
 					openclaw: hostedRuntimeFixture(),
@@ -1944,6 +1966,7 @@ describe("runtime manifest reconciliation invariants", () => {
 			hostedManifestFixture({
 				system: hostedSystemFixture({
 					openclawControlUiAllowedOrigins: allowedOrigins,
+					openclawControlUiBasePath: "/",
 				}),
 			}).system,
 		);
@@ -1955,6 +1978,11 @@ describe("runtime manifest reconciliation invariants", () => {
 
 		expect(result.installErrors).toEqual([]);
 		expect(JSON.parse(readFileSync(patchPath, "utf8"))).toMatchObject({
+			plugins: {
+				entries: {
+					"device-pair": { config: { publicUrl: "wss://app-v2-18789.k3s.example.test" } },
+				},
+			},
 			gateway: {
 				port: 18789,
 				bind: "lan",
@@ -1966,6 +1994,130 @@ describe("runtime manifest reconciliation invariants", () => {
 				},
 			},
 		});
+	});
+
+	test("omits the OpenClaw pairing URL without a Control UI origin", () => {
+		const manifest = baseManifest(
+			tempRuntimePaths(),
+			{},
+			{
+				openclawGatewayAuth: hostedOpenClawNativeAuth(),
+			},
+		);
+		const patch = openClawGatewayHostedPatch(
+			manifest,
+			TEST_HOSTED_SECRET_VALUES,
+			false,
+			() => OPENCLAW_DEVICE_PAIR_SCHEMA,
+		);
+		expect(patch).not.toBeNull();
+		expect(patch).not.toHaveProperty("plugins");
+	});
+
+	test("re-captures OpenClaw UI activation for a path-prefixed pairing URL without restarting", async () => {
+		const paths = tempRuntimePaths();
+		process.env.CLAWDI_RUNTIME_OPENCLAW_HOT_APPLY = "1";
+		const unit = "openclaw-gateway.service";
+		const unitPath = join(paths.systemdUserRoot, unit);
+		const command = join(paths.userHome, ".local", "bin", "openclaw");
+		const systemctl = join(paths.userHome, "systemctl");
+		const writeLog = join(paths.userHome, "config-writes.log");
+		const configPath = writeFakeOpenClawConfigMutationSdk(paths.userHome, { writeLog });
+		const manifest = baseManifest(
+			paths,
+			{
+				openclaw: {
+					enabled: true,
+					providerMode: "configured",
+					run: runSettings(command, ["gateway", "run"]),
+					services: {},
+				},
+			},
+			{ projection: { system: hostedSystemFixture() } },
+		);
+		const load = manifestLoad(manifest, "inline-openclaw-pairing-url");
+		const identity = load.applyContext?.identity;
+		if (!identity) throw new Error("Expected apply identity");
+		identity.bootNonce = "test-pairing-boot-nonce";
+		writeFakeGatewayCli({ path: command, runtime: "openclaw", unitPath });
+		writeFileSync(
+			systemctl,
+			`#!/bin/sh
+[ "$1" = --user ] && shift
+if [ "$1" = cat ]; then exec cat '${unitPath}'; fi
+printf 'LoadState=loaded\\nActiveState=active\\nNeedDaemonReload=no\\nJob=\\nInvocationID=${"a".repeat(32)}\\n'
+`,
+			{ mode: 0o700 },
+		);
+		process.env.CLAWDI_SYSTEMCTL_PATH = systemctl;
+		let invalidatedUserUnits: string[] = [];
+		const apply = () =>
+			convergeRuntimeManifest(load, paths, {
+				commitAuthority: (convergence, authority) =>
+					commitRuntimeAppliedState({
+						load,
+						paths,
+						etag: '"pairing-url"',
+						sourceRevision: "b".repeat(64),
+						convergence,
+						applyIdentity: identity,
+						...authority,
+					}),
+				systemdApply: {
+					activateEgressPrerequisite: successfulPrerequisiteActivation,
+					activate: (signal) => {
+						invalidatedUserUnits = signal.invalidatedUserUnits;
+						return {
+							...successfulPrerequisiteActivation(),
+							activated: Object.fromEntries(readSystemdUnitSnapshot(paths).user),
+						};
+					},
+				},
+			});
+		const observe = async () => {
+			const applied = readRuntimeAppliedState(paths);
+			if (!applied) throw new Error("Expected committed runtime state");
+			const observed = await observeComponents(
+				paths,
+				applied,
+				(scope, name) => readComponentServiceState(paths, scope, name),
+				async () => true,
+			);
+			return observed?.entries.find((entry) => entry.component === "openclaw-ui");
+		};
+
+		expect(apply().installErrors).toEqual([]);
+		const publicUrlKey = "plugins.entries.device-pair.config.publicUrl";
+		expect(JSON.parse(readFileSync(configPath, "utf8"))).not.toHaveProperty(publicUrlKey);
+		const before = await observe();
+		expect(before?.status).toBe("ok");
+		const restartFingerprint = readSystemdUnitSnapshot(paths).user.get(unit);
+		expect(restartFingerprint).toBeDefined();
+
+		writeFakeGatewayCli({
+			path: command,
+			runtime: "openclaw",
+			unitPath,
+			configSchema: OPENCLAW_DEVICE_PAIR_SCHEMA,
+		});
+		expect(apply().installErrors).toEqual([]);
+		const config = readFileSync(configPath, "utf8");
+		expect(JSON.parse(config)).toHaveProperty(publicUrlKey, "wss://agent.example.test/control");
+		expect(readSystemdUnitSnapshot(paths).user.get(unit)).toBe(restartFingerprint);
+		expect(invalidatedUserUnits).toEqual([]);
+		const after = await observe();
+		expect(after?.status).toBe("ok");
+		expect(after?.configRevision).not.toBe(before?.configRevision);
+		expect(after?.accessRevision).toBe(before?.accessRevision);
+
+		const writes = readFileSync(writeLog, "utf8");
+		expect(apply().installErrors).toEqual([]);
+		expect(readFileSync(writeLog, "utf8")).toBe(writes);
+		writeFileSync(
+			configPath,
+			config.replace("wss://agent.example.test/control", "wss://other.example.test/control"),
+		);
+		expect((await observe())?.status).toBe("unknown");
 	});
 
 	test("projects hosted OpenClaw v2 direct token auth", () => {
