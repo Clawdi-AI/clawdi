@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "anyio>=4.15.1",
-    "fastapi>=0.165.1",
+    "fastapi>=0.166.0",
     "uvicorn[standard]>=0.54.0",
     "sqlalchemy[asyncio]>=2.1.10",
     "asyncpg==0.32.0",
@@ -16,17 +16,17 @@ dependencies = [
     # sni_hostname handling verified in these exact paired releases.
     "httpcore==1.0.9",
     "httpx==0.29.0",
-    "httpx2>=2.18.0,<3.0.0",
+    "httpx2>=2.18.1,<3.0.0",
     "idna>=3.21",
     "python-multipart>=0.0.20",
     "aiofiles>=24.1",
     "psycopg2-binary>=2.9.13",
     "pgvector>=0.5.1",
-    "openai>=3.63.0",
+    "openai>=3.66.0",
     "fastembed>=0.9.0",
     "sentry-sdk==3.0.2",
     "websockets==17.4",
-    "zstandard>=0.25.0",
+    "zstandard>=0.26.0",
     "pyyaml>=6.0",
     # Keep the published pair exact: PyPI composio 0.35.0 metadata pins
     # composio-client 2.1.36. https://pypi.org/pypi/composio/0.35.0/json
@@ -35,7 +35,7 @@ dependencies = [
     # Official Streamable HTTP client lifecycle for Composio Tool Router.
     "mcp==2.3.0",
     "prometheus-client>=0.25.0",
-    "posthog==8.13.0",
+    "posthog==8.15.2",
     # Keep the runtime and generated typing distributions on their latest
     # common public patch. https://pypi.org/pypi/boto3/1.43.126/json
     "boto3==1.43.126",
@@ -63,7 +63,7 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     # Directly exercised by the native-DNS executor-contention regression.
-    "uvloop==0.23.0",
+    "uvloop==0.24.0",
     "aiosqlite>=0.20",
     "ruff>=0.17.0",
     # Catch "import declared in code but not in deps" drift —
