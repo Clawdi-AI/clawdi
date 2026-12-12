@@ -1,6 +1,7 @@
 import { describe, expect, it, spyOn } from "bun:test";
 
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 
 import {
 	chmodSync,
@@ -14,6 +15,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { constants } from "node:os";
 
 import { dirname, join } from "node:path";
 
@@ -28,6 +30,8 @@ import {
 	reconcilePendingRuntimeCliUpgrade,
 	rollbackPendingRuntimeCliUpgrade,
 } from "../src/runtime/cli-update";
+
+import { HostedRuntimeHeartbeatSession } from "../src/runtime/heartbeat-observation";
 
 import { withoutOomProtection } from "../src/runtime/oom-protection";
 
@@ -78,6 +82,16 @@ import {
 import { mockFetch } from "./commands/helpers";
 
 installRuntimeTestHooks();
+
+function failCliSnapshotWrite(fields: { code?: string; errno?: number }) {
+	const write = fs.writeFileSync;
+	return spyOn(fs, "writeFileSync").mockImplementation((file, data, options) => {
+		if (typeof file === "string" && dirname(file).includes("clawdi-cli-verification-")) {
+			throw Object.assign(new Error("private verification details"), fields);
+		}
+		write(file, data, options);
+	});
+}
 
 describe("runtime manifest datasource", () => {
 	it("hands off a CLI update from a 0.14.101 receipt without restarting a tenant", async () => {
@@ -1099,6 +1113,63 @@ exit 64
 		expect(existsSync(candidate.npmPrefix)).toBe(false);
 	});
 
+	it.each([
+		["EDQUOT", { code: "UNKNOWN", errno: -constants.errno.EDQUOT }],
+		["ENOSPC", { code: "ENOSPC" }],
+		["non-storage error", {}],
+	])(
+		"reports a CLI verification failure caused by %s in the observation",
+		async (cause, fields) => {
+			const state = join(root, "var", "lib", "clawdi");
+			process.env.CLAWDI_RUNTIME_MODE = "hosted";
+			process.env.CLAWDI_SERVICE_STATE_DIR = state;
+			process.env.CLAWDI_RUN_DIR = join(root, "run", "clawdi");
+			process.env.HOME = join(root, "home", "clawdi");
+			seedCurrentCliInstall(state, TEST_RUNNING_CLI_VERSION);
+			const paths = getRuntimePaths();
+			const activeTarget = readlinkSync(paths.cliManagedBin);
+			const { identity } = currentTestApplyContext;
+			const sourceRevision = "a".repeat(64);
+			writeRuntimeAppliedState(
+				{
+					schemaVersion: "clawdi.runtimeAppliedState.v2",
+					appliedAt: new Date().toISOString(),
+					instanceId: "instance-cli-verification",
+					etag: `"sha256:${sourceRevision}"`,
+					sourceRevision,
+					generation: identity.generation,
+					applyGeneration: identity.generation,
+					manifestETag: identity.manifestETag,
+					applyReceiptId: identity.applyReceiptId,
+					bootNonce: identity.bootNonce,
+					contentIdentity: {
+						sourcePath: currentTestApplyContext.manifestSource.url,
+						sha256: sourceRevision,
+					},
+					activated: {},
+					providerIds: [],
+					projectedProviderIds: {},
+				},
+				paths,
+			);
+			const writeSnapshot = failCliSnapshotWrite(fields);
+			try {
+				await runtimeWatch({ once: true, json: true });
+			} finally {
+				writeSnapshot.mockRestore();
+			}
+			expect(process.exitCode).toBe(1);
+			const session = new HostedRuntimeHeartbeatSession({ environmentId: "env-cli-test", paths });
+			expect((await session.nextEvent())?.event).toMatchObject({
+				status: "error",
+				convergeError:
+					cause === "non-storage error"
+						? `clawdi CLI target is missing, inconsistent, or not executable: ${activeTarget}`
+						: `clawdi CLI target verification failed: ${cause}`,
+			});
+		},
+	);
+
 	it("keeps the active CLI and backs off when the candidate fails verification", () => {
 		const stateRoot = join(root, "state-cli-verification-failure");
 		const runRoot = join(root, "run-cli-verification-failure");
@@ -1144,9 +1215,20 @@ exit 64
 				version: "1.2.9-test.1",
 				bad: { version: "1.2.10-test.1", attempts: 1, retryAt: failed.retryAt },
 			});
-			expect(applyRuntimeCliDesiredState(cliManifest("1.2.10-test.1"), paths).status).toBe(
-				"deferred",
-			);
+			const desired = cliManifest("1.2.10-test.1");
+			const deferred = applyRuntimeCliDesiredState(desired, paths);
+			const retryMessage = `clawdi CLI 1.2.10-test.1 retry is deferred until ${failed.retryAt}`;
+			expect(deferred).toMatchObject({ status: "deferred", error: retryMessage });
+
+			const receipt = readRuntimeCliBootstrapStatus(paths, { strict: true });
+			if (!receipt || !("bad" in receipt) || !receipt.bad)
+				throw new Error("CLI retry data missing");
+			receipt.bad.reason = "clawdi CLI target verification failed: EDQUOT";
+			writeFileSync(paths.cliBootstrapStatus, JSON.stringify(receipt));
+			expect(applyRuntimeCliDesiredState(desired, paths)).toMatchObject({
+				status: "deferred",
+				error: `${retryMessage} (clawdi CLI target verification failed: EDQUOT)`,
+			});
 			expect(readFileSync(npmLog, "utf-8").trim().split("\n")).toHaveLength(1);
 		} finally {
 			if (previousPath === undefined) delete process.env.PATH;

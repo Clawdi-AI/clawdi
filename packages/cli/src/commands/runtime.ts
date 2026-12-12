@@ -90,6 +90,7 @@ import {
 import { detectRuntimeMode, getRuntimePaths, type RuntimePaths } from "../runtime/paths";
 import { profileRuntimeStepAsync } from "../runtime/profile";
 import { captureRuntimeRunConfigs } from "../runtime/run-config";
+import { runtimeStorageError } from "../runtime/runtime-storage-error";
 import {
 	buildRuntimeBootStatus,
 	ensureRuntimeStateDirs,
@@ -1270,10 +1271,11 @@ async function loadRuntimeManifestForWatch(
 		if (paths.mode === "hosted") {
 			try {
 				snapshotReady = migrateCommittedRuntimeSnapshot(paths, conditional.applyContext);
-			} catch {
+			} catch (error) {
+				const message = "could not persist verified committed runtime snapshot";
 				return {
 					kind: "error",
-					error: "could not persist verified committed runtime snapshot",
+					error: runtimeStorageError(error, message)?.message ?? message,
 					etag: responseEtag,
 				};
 			}
