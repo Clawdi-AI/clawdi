@@ -4924,26 +4924,38 @@ export interface components {
             final_head_hash: string;
             /** Content Hash */
             content_hash: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_agent_avatar_v1_agents__agent_id__avatar_post */
         Body_upload_agent_avatar_v1_agents__agent_id__avatar_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_agent_synced_skill_v1_agents__agent_id__skills_sync_upload_post */
         Body_upload_agent_synced_skill_v1_agents__agent_id__skills_sync_upload_post: {
             /** Skill Key */
             skill_key: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Content Hash */
             content_hash?: string | null;
         };
         /** Body_upload_environment_avatar_v1_environments__environment_id__avatar_post */
         Body_upload_environment_avatar_v1_environments__environment_id__avatar_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_session_content_v1_sessions__local_session_id__upload_post */
@@ -4954,7 +4966,10 @@ export interface components {
             profile_key?: string | null;
             /** Expected Content Hash */
             expected_content_hash?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_session_event_generation_chunk_v1_sessions__local_session_id__events_generations__generation_id__chunks__start_seq__put */
@@ -4963,14 +4978,20 @@ export interface components {
             base_head_hash: string;
             /** Content Hash */
             content_hash: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_skill_legacy_v1_skills_upload_post */
         Body_upload_skill_legacy_v1_skills_upload_post: {
             /** Skill Key */
             skill_key: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Content Hash */
             content_hash?: string | null;
@@ -4979,7 +5000,10 @@ export interface components {
         Body_upload_skill_project_v1_projects__project_id__skills_upload_post: {
             /** Skill Key */
             skill_key: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Create Only
