@@ -34,16 +34,19 @@ runtime (Expo 58.1, React Native 0.88.1, React 19.3.0) and SDK-aligned native
 modules. React Native 0.88 selects its Strict TypeScript API by default.
 Mobile uses TypeScript 7 and `strict: true`.
 
-From `apps/mobile`, check the installed dependency versions with:
+From `apps/mobile`, check the installed dependencies against the Expo patch
+version pinned in the catalog:
 
 ```bash
-CI=1 bunx expo install --check --bun
+EXPO_OFFLINE=1 CI=1 bunx expo install --check --bun
 bunx expo-doctor
 ```
 
-Done: Expo reports `Dependencies are up to date` and Expo Doctor reports all
-checks passed. `expo.install.exclude` retains the workspace TypeScript version
-and Sentry React Native 8.33, which adds support for Router 58 navigation spans.
+Offline validation uses the native module versions bundled with the installed
+Expo package. Done: Expo reports `Dependencies are up to date` and Expo Doctor
+reports all checks passed. Expo skips validation of the workspace TypeScript
+and Sentry React Native 8.38 pins through `expo.install.exclude`. Sentry 8.33
+added support for Router 58 navigation spans.
 [Sentry 8.33 release notes](https://github.com/getsentry/sentry-react-native/releases/tag/8.33.0)
 
 Native application types and Bun test types use separate strict TypeScript
