@@ -770,6 +770,154 @@ describe("HermesAdapter.collectSessions", () => {
 		});
 	});
 
+	it("counts only human-authored Hermes rows across display kinds and scaffolding prefixes", async () => {
+		const db = new Database(join(tmpHome, ".hermes", "state.db"));
+		db.run("DELETE FROM messages");
+		db.run("DELETE FROM sessions");
+		db.run(
+			"INSERT INTO sessions (id, source, title, started_at, message_count) VALUES ('activity-classifier', 'telegram', 'Activity classifier', ?, 1)",
+			2_000_000_100,
+		);
+		const base = 2_000_000_100;
+		const rows: ReadonlyArray<readonly [string | null, string, number]> = [
+			["internal_notification", "[IMPORTANT: Background process finished]", 0],
+			["model_switch", "[System: The active model for this chat has changed to opus]", 1],
+			["compaction_summary", "[CONTEXT COMPACTION — REFERENCE ONLY] summary", 2],
+			["async_delegation_complete", "Background task completed", 3],
+			["process_complete", "Process completed", 4],
+			["background_result", "Background result", 5],
+			["auto_continue", "[System note: Your previous turn was interrupted mid-run]", 6],
+			["hidden", "[SYSTEM] hidden scaffolding", 7],
+			["personality_switch", "[System: personality changed]", 8],
+			["skill_invocation", "/skill inspect the report", 9],
+			[null, "[Cron delivery: nightly]\nScheduled result", 10],
+			[null, "[Cronjob Response: nightly]", 11],
+			[null, "[Your active task list was preserved across context compression]", 12],
+			[null, "[Planning state preserved]", 13],
+			[null, "[ASYNC DELEGATION complete]", 14],
+			[null, "[PRIOR CONTEXT — for reference only]", 15],
+			[null, "[Runtime note: resumed]", 16],
+			[
+				null,
+				"Continue from the compressed conversation context above. This marker exists because no human user turn was available.",
+				17,
+			],
+			[null, "\n\t[System: The previous response was cut off]", 18],
+			[null, " \t\r\n ", 19],
+			[null, "Please inspect the report", 20],
+			[null, "[IMPORTANT: The user has invoked the inspect skill]", 21],
+			[null, "[Replying to: Alice] Please retry", 22],
+			[null, "[The user sent an image/document/video attachment]", 23],
+			[null, "[Alice] Please deploy this", 24],
+			[null, "[Triggering message id: 123] Continue", 25],
+			["steer", "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once]", 26],
+			["steer", "[System: a steer message may use a machine prefix]", 27],
+			[null, "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once]", 28],
+		];
+		const insert = db.prepare(
+			"INSERT INTO messages (session_id, role, content, timestamp, active, compacted, display_kind) VALUES ('activity-classifier', 'user', ?, ?, 1, 0, ?)",
+		);
+		for (const [displayKind, content, offset] of rows)
+			insert.run(content, base + offset, displayKind);
+		db.close();
+
+		const scan = await scanSessionModule(
+			new HermesAdapter().sessions,
+			{ kind: "complete" },
+			new Map(),
+			{
+				signal: new AbortController().signal,
+				userActivityObservedAt: (base + 7 * 24 * 60 * 60) * 1000,
+			},
+		);
+		for await (const _batch of scan.batches) {
+			// Drain the scan so activity and the read-only SQLite handle complete.
+		}
+
+		expect(scan.userActivity).toEqual({
+			lastUserInputAt: new Date((base + 28) * 1000).toISOString(),
+			recentUserInputCount: 9,
+			complete: true,
+		});
+	});
+
+	it("filters scaffolding prefixes when Hermes has no display_kind column", async () => {
+		const db = new Database(join(tmpHome, ".hermes", "state.db"));
+		db.run("ALTER TABLE messages DROP COLUMN display_kind");
+		db.run("DELETE FROM messages");
+		db.run("DELETE FROM sessions");
+		db.run(
+			"INSERT INTO sessions (id, source, title, started_at, message_count) VALUES ('activity-legacy', 'telegram', 'Legacy activity', 2_000_000_100, 2)",
+		);
+		db.run(
+			"INSERT INTO messages (session_id, role, content, timestamp, active, compacted) VALUES ('activity-legacy', 'user', '[System: machine-authored row]', 2_000_000_100, 1, 0)",
+		);
+		db.run(
+			"INSERT INTO messages (session_id, role, content, timestamp, active, compacted) VALUES ('activity-legacy', 'user', 'Legacy human input', 2_000_000_101, 1, 0)",
+		);
+		db.close();
+
+		const scan = await scanSessionModule(
+			new HermesAdapter().sessions,
+			{ kind: "complete" },
+			new Map(),
+			{
+				signal: new AbortController().signal,
+				userActivityObservedAt: (2_000_000_100 + 7 * 24 * 60 * 60) * 1000,
+			},
+		);
+		for await (const _batch of scan.batches) {
+			// Drain the scan so activity and the read-only SQLite handle complete.
+		}
+
+		expect(scan.userActivity).toEqual({
+			lastUserInputAt: new Date(2_000_000_101 * 1000).toISOString(),
+			recentUserInputCount: 1,
+			complete: true,
+		});
+	});
+
+	it("keeps activity complete when Hermes messages omit content", async () => {
+		const db = new Database(join(tmpHome, ".hermes", "state.db"));
+		db.run("ALTER TABLE messages DROP COLUMN display_kind");
+		db.run("ALTER TABLE messages DROP COLUMN content");
+		db.run("DELETE FROM messages");
+		db.run("DELETE FROM sessions");
+		db.run(
+			"INSERT INTO sessions (id, source, title, started_at, message_count) VALUES ('activity-no-content', 'telegram', 'No content activity', 2_000_000_100, 2)",
+		);
+		db.run(
+			"INSERT INTO messages (session_id, role, timestamp, active, compacted) VALUES ('activity-no-content', 'user', 2_000_000_100, 1, 0)",
+		);
+		db.run(
+			"INSERT INTO messages (session_id, role, timestamp, active, compacted) VALUES ('activity-no-content', 'assistant', 2_000_000_101, 1, 0)",
+		);
+		db.close();
+
+		const scan = await scanSessionModule(
+			new HermesAdapter().sessions,
+			{ kind: "complete" },
+			new Map(),
+			{
+				signal: new AbortController().signal,
+				userActivityObservedAt: (2_000_000_100 + 7 * 24 * 60 * 60) * 1000,
+			},
+		);
+		await expect(
+			(async () => {
+				for await (const _batch of scan.batches) {
+					// Drain the scan so the read-only SQLite handle closes.
+				}
+			})(),
+		).rejects.toThrow("no such column: content");
+
+		expect(scan.userActivity).toEqual({
+			lastUserInputAt: new Date(2_000_000_100 * 1000).toISOString(),
+			recentUserInputCount: 1,
+			complete: true,
+		});
+	});
+
 	it("fails Hermes activity closed when the session source is unavailable", async () => {
 		const db = new Database(join(tmpHome, ".hermes", "state.db"));
 		db.exec(`
