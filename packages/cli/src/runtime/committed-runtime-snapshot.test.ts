@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import {
 	chmodSync,
 	cpSync,
@@ -19,6 +19,7 @@ import { type RuntimeApplyContext, resolveRuntimeApplyGeneration } from "./apply
 import { applyRuntimeBundleChannelsToManifestLoad } from "./channels";
 import { runtimeConvergenceWithoutApply } from "./manifest-planning";
 import { cacheRuntimeLastGoodManifest } from "./manifest-secrets";
+import * as manifestFiles from "./manifest-shared";
 import {
 	loadCommittedRuntimeManifest,
 	loadRuntimeManifest,
@@ -191,6 +192,23 @@ test("cache-disabled commit validates authority before deleting recoverable hist
 	};
 	expect(() => commitRuntimeAppliedState(input)).toThrow();
 	expect("manifest" in loadCommittedRuntimeManifest(paths, context)).toBe(true);
+});
+
+test("preserves storage exhaustion when migrating a committed runtime snapshot", () => {
+	const { paths, context } = fixture();
+	const applied = readRuntimeAppliedState(paths);
+	if (!applied) throw new Error("missing fixture authority");
+	rmSync(runtimeSnapshotPath(paths, applied.contentIdentity.sha256));
+	const write = spyOn(manifestFiles, "writeRuntimePrivateFileAtomic").mockImplementation(() => {
+		throw Object.assign(new Error("private snapshot details"), { code: "ENOSPC" });
+	});
+	try {
+		expect(() => migrateCommittedRuntimeSnapshot(paths, context)).toThrow(
+			/^could not persist verified committed runtime snapshot: ENOSPC$/,
+		);
+	} finally {
+		write.mockRestore();
+	}
 });
 
 test.each(["content", "permissions", "symlink"])(

@@ -26,6 +26,7 @@ import { log, toErrorMessage } from "../serve/log";
 import { HOSTED_RUNTIME_HOME, HOSTED_RUNTIME_USER } from "./hosted-runtime-contract";
 import { hostedCliPackageSpecSchema, type RuntimeManifest } from "./manifest-contract";
 import type { RuntimePaths } from "./paths";
+import { runtimeStorageError } from "./runtime-storage-error";
 import { writeRuntimePlatformFileAtomic } from "./state";
 
 export interface RuntimeCliUpdateResult {
@@ -65,6 +66,7 @@ const RUNTIME_VERIFY_TIMEOUT_MS = 20_000;
 const CLI_VERIFY_CACHE_MAX_AGE_MS = 300_000;
 const CLI_RETRY_INITIAL_BACKOFF_MS = 60_000;
 const CLI_RETRY_MAX_BACKOFF_MS = 3_600_000;
+const CLI_VERIFICATION_DISK_ERROR = "clawdi CLI target verification failed";
 const HOSTED_TENANT_PATH_CLI = "/usr/local/bin/clawdi";
 const HOSTED_SYSTEM_NPM_CLI = "/usr/local/lib/node_modules/clawdi/bin/clawdi.mjs";
 
@@ -198,6 +200,8 @@ export function applyRuntimeCliDesiredState(
 		return resultFromState("current", paths, state, packageSpec);
 	}
 	if (retainedBad?.version === desiredVersion && badVersionIsActive(retainedBad)) {
+		const retry = `clawdi CLI ${desiredVersion} retry is deferred until ${retainedBad.retryAt}`;
+		const reason = retainedBad.reason;
 		return baseResult("deferred", paths, {
 			packageSpec,
 			registry: NPM_REGISTRY,
@@ -205,7 +209,11 @@ export function applyRuntimeCliDesiredState(
 			activeTarget: state?.activeTarget ?? null,
 			version: state?.version ?? null,
 			retryAt: retainedBad.retryAt,
-			error: `clawdi CLI ${desiredVersion} retry is deferred until ${retainedBad.retryAt}`,
+			error:
+				reason === `${CLI_VERIFICATION_DISK_ERROR}: EDQUOT` ||
+				reason === `${CLI_VERIFICATION_DISK_ERROR}: ENOSPC`
+					? `${retry} (${reason})`
+					: retry,
 		});
 	}
 
@@ -701,6 +709,8 @@ function tryVerifyCliTarget(
 			active_target: target.activeTarget,
 			error: toErrorMessage(error),
 		});
+		const storageError = runtimeStorageError(error, CLI_VERIFICATION_DISK_ERROR);
+		if (storageError) throw storageError;
 		return null;
 	}
 }

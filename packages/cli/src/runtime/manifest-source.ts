@@ -36,6 +36,7 @@ import {
 } from "./manifest-contract";
 import { writeRuntimePrivateFileAtomic } from "./manifest-shared";
 import type { RuntimePaths } from "./paths";
+import { runtimeStorageError } from "./runtime-storage-error";
 import {
 	canonicalSecretRefSchema,
 	normalizeSecretValues,
@@ -618,8 +619,9 @@ export function migrateCommittedRuntimeSnapshot(
 		}
 		writeRuntimeManifestSnapshot(paths, committed.sourceBundle, committed.secretValues ?? {});
 		return true;
-	} catch {
-		throw new Error("could not persist verified committed runtime snapshot");
+	} catch (error) {
+		const message = "could not persist verified committed runtime snapshot";
+		throw runtimeStorageError(error, message) ?? new Error(message);
 	}
 }
 
@@ -634,8 +636,9 @@ export function pruneRuntimeSnapshots(paths: RuntimePaths, keep: readonly string
 			}
 		}
 		syncRuntimeSnapshotDirectory(paths, dirname(paths.manifestLastGood));
-	} catch {
-		throw new Error("could not remove obsolete runtime snapshots");
+	} catch (error) {
+		const message = "could not remove obsolete runtime snapshots";
+		throw runtimeStorageError(error, message) ?? new Error(message);
 	}
 }
 
@@ -671,8 +674,9 @@ export function writeRuntimeManifestSnapshot(
 		} else {
 			rmSync(paths.managedSecretCacheFile, { force: true });
 		}
-	} catch {
-		throw new Error("could not persist runtime snapshot");
+	} catch (error) {
+		const message = "could not persist runtime snapshot";
+		throw runtimeStorageError(error, message) ?? new Error(message);
 	}
 }
 
