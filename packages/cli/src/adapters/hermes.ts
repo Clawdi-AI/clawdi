@@ -106,6 +106,34 @@ const HERMES_COMPRESSION_CONTINUATIONS = [
 	"Continue from the compressed conversation context above. This marker exists because the compacted transcript contained no preserved user turn.",
 ] as const;
 
+// Keep this classifier aligned with Hermes' user-turn policy and scaffolding markers.
+// Sources: https://github.com/NousResearch/hermes-agent/blob/main/agent/conversation_compression_scaffolding.py,
+// https://github.com/NousResearch/hermes-agent/blob/main/agent/context_compressor.py,
+// https://github.com/NousResearch/hermes-agent/blob/main/agent/title_generator.py,
+// https://github.com/NousResearch/hermes-agent/blob/main/agent/prompt_builder.py, and
+// https://github.com/NousResearch/hermes-agent/blob/main/cron/scheduler_delivery.py.
+// `steer` is the only non-empty display_kind accepted by upstream's
+// split_user_originated_turn. `skill_invocation` is a history projection label and is not
+// a persisted human-authored kind, so other non-empty kinds remain excluded here.
+const HERMES_MACHINE_USER_PREFIXES = [
+	"[System:",
+	"[CONTEXT",
+	"[PRIOR CONTEXT",
+	"[IMPORTANT: Background",
+	"[Your active task list",
+	"[Planning state preserved",
+	"[ASYNC DELEGATION",
+	"Cronjob Response:",
+	"[Cronjob Response:",
+	"[Runtime note:",
+	"[System note:",
+	"[SYSTEM]",
+	"[Cron delivery:",
+	"[OUT-OF-BAND",
+] as const;
+const HERMES_OUT_OF_BAND_PREFIX = "[OUT-OF-BAND";
+const HERMES_STEER_MARKER_PREFIX = "[OUT-OF-BAND USER MESSAGE";
+
 const MODERN_MESSAGE_CORE_COLUMNS = ["session_id", "role", "content", "timestamp"] as const;
 
 const MODERN_MESSAGE_OPTIONAL_COLUMNS = [
@@ -226,9 +254,29 @@ function hermesUserActivity(db: ReadonlySqliteDatabase, observedAt: number): Ses
 	const delegated = sessionColumns.has("model_config")
 		? "AND NOT (json_valid(s.model_config) AND json_extract(s.model_config, '$._delegate_from') IS NOT NULL)"
 		: "";
-	const continuationMarkers = messageColumns.has("content") ? HERMES_COMPRESSION_CONTINUATIONS : [];
-	const humanContent = continuationMarkers.length
-		? "AND trim(coalesce(m.content, '')) NOT IN (?, ?)"
+	const hasContent = messageColumns.has("content");
+	const continuationMarkers = hasContent ? HERMES_COMPRESSION_CONTINUATIONS : [];
+	const trimmedContent = "trim(coalesce(m.content, ''), ' ' || char(9) || char(10) || char(13))";
+	const displayKind = messageColumns.has("display_kind")
+		? "AND (m.display_kind IS NULL OR trim(m.display_kind) = '' OR trim(m.display_kind) = ?)"
+		: "";
+	const machinePrefixChecks = HERMES_MACHINE_USER_PREFIXES.map((prefix) =>
+		prefix === HERMES_OUT_OF_BAND_PREFIX
+			? `(substr(${trimmedContent}, 1, length(?)) <> ? OR substr(${trimmedContent}, 1, length(?)) = ?)`
+			: `substr(${trimmedContent}, 1, length(?)) <> ?`,
+	).join("\nAND ");
+	const machineContent = messageColumns.has("display_kind")
+		? `AND (trim(m.display_kind) = ? OR (${machinePrefixChecks}))`
+		: `AND (${machinePrefixChecks})`;
+	const humanContent = hasContent
+		? [
+				`AND length(${trimmedContent}) > 0`,
+				continuationMarkers.length ? `AND ${trimmedContent} NOT IN (?, ?)` : "",
+				machineContent,
+			]
+				.filter(Boolean)
+				.join("\n")
+				.trim()
 		: "";
 	try {
 		const row = db
@@ -240,12 +288,22 @@ function hermesUserActivity(db: ReadonlySqliteDatabase, observedAt: number): Ses
 				WHERE lower(m.role) = 'user'
 				  AND lower(coalesce(s.source, '')) NOT IN ('cron', 'subagent', 'curator', 'kanban', 'tool')
 				  ${delegated}
+				  ${displayKind}
 				  ${humanContent}
 			`)
 			.get(
 				(observedAt - RECENT_USER_INPUT_WINDOW_MS) / 1000,
 				observedAt / 1000,
+				...(messageColumns.has("display_kind") ? ["steer"] : []),
 				...continuationMarkers,
+				...(hasContent && messageColumns.has("display_kind") ? ["steer"] : []),
+				...(hasContent
+					? HERMES_MACHINE_USER_PREFIXES.flatMap((prefix) =>
+							prefix === HERMES_OUT_OF_BAND_PREFIX
+								? [prefix, prefix, HERMES_STEER_MARKER_PREFIX, HERMES_STEER_MARKER_PREFIX]
+								: [prefix, prefix],
+						)
+					: []),
 			) as UserActivityRow | undefined;
 		if (row) {
 			const lastUserInputAt =
