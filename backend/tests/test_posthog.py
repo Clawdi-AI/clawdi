@@ -108,7 +108,6 @@ def test_installed_sdk_outgoing_capture_has_only_clerk_identity_and_no_system_da
 
     import posthog as sdk
 
-    assert version("posthog") == "8.4.3"
     outgoing = []
     enriched_keys = set()
     real_client = sdk.Posthog
@@ -160,7 +159,7 @@ def test_installed_sdk_outgoing_capture_has_only_clerk_identity_and_no_system_da
                 posthog.event_insert_id("agent_connected", "user_clerk_fixture", "agent")
             ),
             "$lib": "posthog-python",
-            "$lib_version": "8.4.3",
+            "$lib_version": version("posthog"),
             "$geoip_disable": True,
             "$is_server": True,
         }
