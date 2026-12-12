@@ -58,7 +58,7 @@
 		"react-native-webview": "catalog:expo58",
 		"react-native-worklets": "catalog:expo58",
 		"tailwindcss": "catalog:",
-		"uniwind": "1.14.0"
+		"uniwind": "1.14.1"
 	},
 	"devDependencies": {
 		"@babel/core": "catalog:expo58",
