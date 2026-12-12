@@ -80,6 +80,10 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.31
+
+- Hermes activity reporting no longer counts runtime-generated user-role rows (model-switch notices, cron delivery mirrors, compaction handoffs, background notices) as human input.
+
 ### CLI 0.16.30
 
 - **Hosted storage errors:** when a full disk or exhausted quota (`EDQUOT`,
