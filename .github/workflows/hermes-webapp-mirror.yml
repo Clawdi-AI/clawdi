@@ -1,0 +1,104 @@
+name: Mirror Hermes Webapp
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hermes-webapp-mirror
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tags: ${{ steps.pending.outputs.tags }}
+    steps:
+      - id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | .tag_name' > published
+          git ls-remote --refs --tags https://github.com/NousResearch/hermes-agent.git 'v*' \
+            | cut -d/ -f3- | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -Vr > stable
+          while read -r tag; do
+            if grep -Fxq "hermes-webapp-$tag" published; then continue; fi
+            # Releases predating the gateway listener have no renderer to mirror.
+            status=$(curl -sSL --retry 3 -o listener.py -w '%{http_code}' \
+              "https://raw.githubusercontent.com/NousResearch/hermes-agent/$tag/gateway/webapp_listener.py")
+            if [[ $status == 404 ]]; then continue; fi
+            [[ $status == 200 ]]
+            echo "$tag"
+          done < stable > pending
+          echo "tags=$(jq -Rsc 'split("\n") | map(select(length>0))' pending)" >> "$GITHUB_OUTPUT"
+
+  mirror:
+    needs: discover
+    if: needs.discover.outputs.tags != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        tag: ${{ fromJSON(needs.discover.outputs.tags) }}
+    env:
+      TAG: ${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: NousResearch/hermes-agent
+          ref: refs/tags/${{ matrix.tag }}
+          path: upstream
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          platforms: arm64
+      - name: Verify both renderers against the upstream tag
+        run: |
+          set -euo pipefail
+          index=$(bash scripts/hermes-webapp-layer.sh "$TAG")
+          echo "nousresearch/hermes-agent:$TAG@$index" > notes
+          mkdir release
+          cp upstream/LICENSE release/
+          for arch in amd64 arm64; do
+            mkdir "$arch"
+            (cd "$arch" && bash ../scripts/hermes-webapp-layer.sh "$index" "$arch")
+            node=$(jq -er .node "$arch/dist/hermes-build.json")
+            [[ $node =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            # The receipt matches the exact Node version and native architecture.
+            result=$(docker run --rm --platform "linux/$arch" --network none --read-only --user node \
+              -v "$PWD/upstream:/source:ro" -v "$PWD/$arch/dist:/dist:ro" \
+              "node:$node-bookworm-slim" node /source/scripts/build/freshness.mjs \
+              --source /source --product webapp --out /dist)
+            [[ $result == true ]]
+            tar -C "$arch/dist" -czf "release/hermes-webapp-linux-$arch.tar.gz" .
+            cat "$arch/provenance" >> notes
+          done
+          (cd release && sha256sum -- *.tar.gz LICENSE > SHA256SUMS)
+      - name: Publish verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="hermes-webapp-$TAG"
+          if draft=$(gh release view "$release" --json isDraft --jq .isDraft); then
+            [[ $draft == true ]] || exit 0
+            gh release upload "$release" release/* --clobber
+            gh release edit "$release" --notes-file notes --latest=false --draft=false
+          else
+            gh release create "$release" release/* --title "Hermes Webapp $TAG" \
+              --notes-file notes --target "$GITHUB_SHA" --latest=false
+          fi

@@ -34,10 +34,10 @@ import {
 	hermesGatewayIsReady,
 	hermesRestartDrain,
 } from "./hermes-channel-health";
+import { hermesWebappIssue } from "./hermes-webapp";
 import { readHostedAgentPluginsObservation } from "./hosted-agent-plugin-observation";
 import { installedOpenClawCommandPath } from "./hosted-openclaw-context";
 import { readHostedSkillsObservation } from "./hosted-skill-observation";
-import { hermesWebappIssue } from "./manifest-install";
 import { providerHealthReasons } from "./manifest-providers";
 import { hostedRuntimeBundleV2Schema, loadCommittedRuntimeManifest } from "./manifest-source";
 import { openClawHotApplyEnabled } from "./openclaw-warm-gateway";
@@ -253,7 +253,7 @@ export async function readHostedRuntimeObserved(
 		committed.manifest.runtimes.hermes?.webapp &&
 		appliedState?.activated["clawdi-hermes-dashboard.service"]
 	) {
-		const issue = hermesWebappIssue(paths.userHome) ?? "switch_pending";
+		const issue = hermesWebappIssue(paths) ?? "bundle_missing";
 		observed.error = `Hermes Webapp unavailable (${issue}), using the legacy dashboard`;
 	}
 	const convergeError = runtimeConvergeError(watchStatus);

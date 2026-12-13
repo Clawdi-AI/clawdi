@@ -6,7 +6,8 @@ import { reconcilePendingRuntimeCliUpgrade } from "./cli-update";
 import { initializeAnonymousEgressSnapshot } from "./egress-snapshot";
 import { hermesManagedPython } from "./hermes-python";
 import { hermesWarmMarker } from "./hermes-warm-state";
-import { prepareHermesWebapp, runtimeCommandPath } from "./manifest-install";
+import { prepareHermesWebapp } from "./hermes-webapp";
+import { runtimeCommandPath } from "./manifest-install";
 import type { RuntimePaths } from "./paths";
 import { installAnonymousHermesGatewayService } from "./runtime-systemd-reconciliation";
 import { runtimeUserGid, runtimeUserUid, spawnRuntimeUserCommand } from "./runtime-user-command";
@@ -18,7 +19,7 @@ const ANONYMOUS_DASHBOARD_UNIT = "clawdi-hermes-anonymous-dashboard.service";
 
 /**
  * Before tenant adoption, install the official gateway unit, byte-compile
- * Hermes and build the Webapp. Older installations warm the dashboard on
+ * Hermes and fetch its packaged Webapp. Without a mirror, warm the dashboard on
  * loopback instead. Tenant OAuth is configured after claim.
  */
 export async function warmHostedHermesRuntime(
