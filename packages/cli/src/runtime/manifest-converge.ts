@@ -208,7 +208,7 @@ interface RuntimeConvergenceState {
 	previousOpenClawCredentialGeneration: string[] | null;
 	skillEvidence: HostedSkillEvidence[];
 	nativeCredentialChangedRuntimes: Set<string>;
-	hermesDashboardAuthChanged: boolean;
+	fallbackDashboardAuthChanged: boolean;
 	nativeCredentialProviderIds: Record<string, string[]>;
 	agentPluginTransaction: HostedAgentPluginTransaction | null;
 	agentPluginFailedNames: Set<string>;
@@ -351,7 +351,7 @@ function initializeRuntimeConvergence(
 		previousOpenClawCredentialGeneration: null,
 		skillEvidence: [],
 		nativeCredentialChangedRuntimes: new Set(),
-		hermesDashboardAuthChanged: false,
+		fallbackDashboardAuthChanged: false,
 		nativeCredentialProviderIds: {},
 		agentPluginTransaction: null,
 		agentPluginFailedNames: new Set(),
@@ -1398,7 +1398,7 @@ function activateRuntimeServices(
 								state.nativeCredentialChangedRuntimes.has(program.runtime) ||
 								(program.runtime === "hermes" &&
 									(state.hermesChannelEnablementRepairs.length > 0 ||
-										(program.service === "dashboard" && state.hermesDashboardAuthChanged))),
+										(program.service === "dashboard" && state.fallbackDashboardAuthChanged))),
 						)
 						.map(runtimeSystemdUserUnitName),
 				]),
@@ -1630,14 +1630,19 @@ export function convergeRuntimeManifest(
 	context.hermesConfig = profileRuntimeStep("converge.hermes-config", () =>
 		beginRuntimeHermesConfig(context, state),
 	);
-	// The dashboard loads its OIDC client at startup. Prefer committed identity so
-	// a failed activation is retried even after config.yaml has been written.
+	// A Webapp reset targets the gateway, but during fallback the dashboard owns
+	// the OIDC client. Prefer committed identity to retry a failed activation.
 	const auth = context.manifest.hermesDashboardAuth;
-	if (auth && context.hermesConfig && context.manifest.runtimes.hermes?.services.dashboard) {
+	if (
+		load.manifest.runtimes.hermes?.webapp &&
+		context.manifest.runtimes.hermes?.services.dashboard &&
+		auth &&
+		context.hermesConfig
+	) {
 		const previousClient =
 			context.previousManifest?.hermesDashboardAuth?.clientId ??
 			getHermesRawConfigValue(context.hermesConfig, "dashboard.oauth.self_hosted.client_id").value;
-		state.hermesDashboardAuthChanged =
+		state.fallbackDashboardAuthChanged =
 			typeof previousClient === "string" && previousClient !== auth.clientId;
 	}
 	const planResult = profileRuntimeStep("converge.plan", () =>
