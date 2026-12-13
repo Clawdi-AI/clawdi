@@ -72,7 +72,8 @@ export function hermesWebappIssue(paths: RuntimePaths) {
 	return existsSync(join(store(paths), "current/index.html")) ? null : "bundle_missing";
 }
 
-function configureDist(paths: RuntimePaths, current: string) {
+// Hermes apps/docs/content/en/user-guide/features/web-dashboard.md:1125 documents light mode (1 thread, 1 GiB heap).
+export function configureHermesSystemEnv(paths: RuntimePaths, current?: string) {
 	const etc = dirname(paths.configurationRoot);
 	const directory = join(etc, "hermes");
 	ensureDirectoryWithinTrustedRoot(etc, directory, { mode: 0o755 });
@@ -82,11 +83,19 @@ function configureDist(paths: RuntimePaths, current: string) {
 	if (stat && (!stat.isFile() || stat.uid !== process.geteuid?.() || stat.mode & 0o022))
 		throw new Error("Untrusted Hermes system environment");
 	const before = stat ? readFileSync(path, "utf8") : "";
-	const key = /^[ \t]*(?:export[ \t]+)?HERMES_WEBAPP_DIST[ \t]*=.*$/gm;
-	const line = `HERMES_WEBAPP_DIST=${current}`;
-	const after = key.test(before)
-		? before.replace(key, () => line)
-		: `${before}${before && !before.endsWith("\n") ? "\n" : ""}${line}\n`;
+	let after = before;
+	const settings = { HERMES_WEB_BUILD_LIGHT: "1", HERMES_WEBAPP_DIST: current };
+	for (const [name, value] of Object.entries(settings)) {
+		if (value === undefined) continue;
+		const key = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=.*$`, "gm");
+		const line = `${name}=${value}`;
+		if (!key.test(after)) {
+			if (after && !after.endsWith("\n")) after += "\n";
+			after += `${line}\n`;
+		} else if (name === "HERMES_WEBAPP_DIST") {
+			after = after.replace(key, () => line);
+		}
+	}
 	if (before !== after)
 		writePrivateFileAtomic(path, after, { mode: stat ? stat.mode & 0o777 : 0o644 });
 }
@@ -184,7 +193,7 @@ export function prepareHermesWebapp(
 		const version = `${tag}-${arch}`;
 		const previous = issue ? null : readlinkSync(current);
 		if (previous === version) {
-			configureDist(paths, current);
+			configureHermesSystemEnv(paths, current);
 			report(paths, null);
 			return true;
 		}
@@ -213,7 +222,7 @@ export function prepareHermesWebapp(
 			if (!cached) renameSync(dist, target);
 			const link = join(staging, "current");
 			symlinkSync(version, link);
-			configureDist(paths, current);
+			configureHermesSystemEnv(paths, current);
 			renameSync(link, current);
 			pruneVersions(root, version, previous);
 			report(paths, null);
