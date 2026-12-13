@@ -80,6 +80,10 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.34
+
+- Hosted Hermes now downloads and verifies the official prebuilt Webapp and no longer builds it on your instance.
+
 ### CLI 0.16.33
 
 - Hosted Hermes can use the gateway Webapp in place of the deprecated Web Dashboard. Instances whose Hermes version or installation cannot serve the Webapp yet stay on the Dashboard.
