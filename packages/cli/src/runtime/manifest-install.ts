@@ -15,7 +15,11 @@ import { fileURLToPath } from "node:url";
 import { runtimeContentSha256 } from "./applied-state";
 import { SYSTEM_CA_BUNDLE } from "./egress-env";
 import { hermesManagedPython } from "./hermes-python";
-import { prepareHermesWebapp } from "./hermes-webapp";
+import {
+	configureHermesSystemEnv,
+	HERMES_BUILD_DEFAULTS,
+	prepareHermesWebapp,
+} from "./hermes-webapp";
 import {
 	HOSTED_HERMES_DASHBOARD_ARGS,
 	type RuntimeInstall,
@@ -187,6 +191,9 @@ function runtimeInstallerEnv(runtime: string, install: RuntimeInstall): NodeJS.P
 	// for 60 seconds so the installer's own retry opens a fresh connection.
 	env.GIT_HTTP_LOW_SPEED_LIMIT ??= "102400";
 	env.GIT_HTTP_LOW_SPEED_TIME ??= "60";
+	if (runtime === "hermes") {
+		for (const [key, value] of Object.entries(HERMES_BUILD_DEFAULTS)) env[key] ??= value;
+	}
 	env.NPM_CONFIG_CAFILE = SYSTEM_CA_BUNDLE;
 	env.npm_config_cafile = SYSTEM_CA_BUNDLE;
 	return env;
@@ -374,6 +381,7 @@ export function observeRuntimeInstall(
 	}
 	const observation = runOfficialInstaller(name, runtime.install, paths, identity);
 	if (observation.error) return observation;
+	if (name === "hermes") configureHermesSystemEnv(paths);
 	if (name === "hermes" && runtime.webapp && !prepareHermesWebapp(paths, identity)) {
 		// Only the convergence copy changes. Recheck the requested Webapp after an update.
 		delete runtime.webapp;

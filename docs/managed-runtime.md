@@ -2304,6 +2304,10 @@ The update transaction belongs to Hermes/OpenClaw. Clawdi may observe status,
 surface diagnostics, and restart programs, but it must not emulate or wrap
 `hermes update` or `openclaw update`.
 
+Hermes installs and updates default to `HERMES_WEB_BUILD_LIGHT=1` and
+`MIMALLOC_ALLOW_THP=0` to reduce dashboard build memory. The CLI merges these
+defaults into `/etc/hermes/.env` for both UI modes and preserves existing values.
+
 For `code_missing` or an untagged checkout, update to a supported stable
 Hermes release using `hermes update --yes` as the runtime user in a detached
 user service. For `bundle_missing`, check that the mirror has published the

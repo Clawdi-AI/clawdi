@@ -15,13 +15,13 @@ afterEach(() => {
 });
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
-test("official installers default Git stall detection and preserve caller values", () => {
+test("Hermes installer defaults Git and dashboard build limits and preserves caller values", () => {
 	const installHome = join(home, "installer-env");
 	mkdirSync(installHome, { recursive: true });
 	const installer = join(installHome, "install.sh");
 	writeFileSync(
 		installer,
-		'printf "limit=%s time=%s\\n" "$GIT_HTTP_LOW_SPEED_LIMIT" "$GIT_HTTP_LOW_SPEED_TIME"\nexit 1\n',
+		'printf "limit=%s time=%s light=%s thp=%s\\n" "$GIT_HTTP_LOW_SPEED_LIMIT" "$GIT_HTTP_LOW_SPEED_TIME" "$HERMES_WEB_BUILD_LIGHT" "$MIMALLOC_ALLOW_THP"\nexit 1\n',
 	);
 	process.env.CLAWDI_SERVICE_STATE_DIR = join(installHome, "state");
 	process.env.CLAWDI_RUNTIME_ALLOW_TEST_INSTALLERS = "1";
@@ -38,12 +38,16 @@ test("official installers default Git stall detection and preserve caller values
 	const identity = { uid: process.getuid?.() ?? 1000, gid: process.getgid?.() ?? 1000 };
 	for (const runtimeUser of ["root", "installer-test"]) {
 		process.env.CLAWDI_RUNTIME_USER = runtimeUser;
-		for (const values of [undefined, { limit: "2048", time: "120" }]) {
+		for (const values of [undefined, { limit: "2048", time: "120", light: "0", thp: "1" }]) {
 			delete process.env.GIT_HTTP_LOW_SPEED_LIMIT;
 			delete process.env.GIT_HTTP_LOW_SPEED_TIME;
+			delete process.env.HERMES_WEB_BUILD_LIGHT;
+			delete process.env.MIMALLOC_ALLOW_THP;
 			if (values) {
 				process.env.GIT_HTTP_LOW_SPEED_LIMIT = values.limit;
 				process.env.GIT_HTTP_LOW_SPEED_TIME = values.time;
+				process.env.HERMES_WEB_BUILD_LIGHT = values.light;
+				process.env.MIMALLOC_ALLOW_THP = values.thp;
 			}
 			const result = observeRuntimeInstall(
 				"hermes",
@@ -55,7 +59,9 @@ test("official installers default Git stall detection and preserve caller values
 			expect(result.exitCode).toBe(1);
 			expect(
 				readFileSync(join(paths.statusRoot, "installer-logs", "hermes.log"), "utf8"),
-			).toContain(`limit=${values?.limit ?? "102400"} time=${values?.time ?? "60"}\n`);
+			).toContain(
+				`limit=${values?.limit ?? "102400"} time=${values?.time ?? "60"} light=${values?.light ?? "1"} thp=${values?.thp ?? "0"}\n`,
+			);
 		}
 	}
 });

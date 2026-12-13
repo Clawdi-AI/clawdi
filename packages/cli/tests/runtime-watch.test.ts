@@ -1135,6 +1135,14 @@ fi`,
 				.filter((line) => /^--user (start|stop|restart) .*hermes/.test(line));
 		};
 		apply(legacy);
+		const systemEnv = join(root, "etc/hermes/.env");
+		writeFileSync(systemEnv, "# operator\nEXISTING=value");
+		expect(apply(legacy)).toEqual([]);
+		const defaults = "# operator\nEXISTING=value\nHERMES_WEB_BUILD_LIGHT=1\nMIMALLOC_ALLOW_THP=0\n";
+		expect(readFileSync(systemEnv, "utf8")).toBe(defaults);
+		const original = statSync(systemEnv).ino;
+		expect(apply(legacy)).toEqual([]);
+		expect(statSync(systemEnv).ino).toBe(original);
 		expect(hermesWebappIssue(paths)).toBe("code_missing");
 		expect(apply(webapp)).toEqual([]);
 		const dashboard = join(paths.systemdUserRoot, "clawdi-hermes-dashboard.service");
@@ -1217,9 +1225,7 @@ cp '${mirror}/'"\${3##*/}" "$2" || { echo -n 404; exit 22; }
 		expect(apply(webapp)).toEqual([]);
 		const index = join(dist, "index.html");
 		expect(readFileSync(index, "utf8")).toBe("current 102");
-		expect(readFileSync(join(root, "etc/hermes/.env"), "utf8")).toBe(
-			`HERMES_WEBAPP_DIST=${dist}\n`,
-		);
+		expect(readFileSync(systemEnv, "utf8")).toBe(`${defaults}HERMES_WEBAPP_DIST=${dist}\n`);
 		upgrade("v1.0.3");
 		rmSync(join(mirror, "SHA256SUMS"));
 		const warnings = spyOn(log, "warn").mockImplementation(() => {});
