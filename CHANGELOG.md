@@ -80,6 +80,10 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.35
+
+- Hermes installs and updates use upstream's light web build, which lowers peak memory.
+
 ### CLI 0.16.34
 
 - Hosted Hermes now downloads and verifies the official prebuilt Webapp and no longer builds it on your instance.
