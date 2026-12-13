@@ -56,6 +56,61 @@ describe("runtime user activity state", () => {
 		});
 	});
 
+	test("rebaselines Hermes when an old cache retains a newer excluded timestamp", () => {
+		statePath();
+		const path = runtimeUserActivityStatePath("hermes");
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(
+			path,
+			JSON.stringify({
+				schemaVersion: "clawdi.runtimeUserActivity.v1",
+				agentType: "hermes",
+				classifierVersion: 2,
+				classification: "known_last_user_input",
+				lastUserInputAt: "2026-08-03T00:00:00Z",
+				recentUserInputCount: 43,
+				observedAt: "2026-08-03T00:01:00Z",
+				completeAt: "2026-08-03T00:01:00Z",
+			}),
+		);
+
+		recordRuntimeUserActivityScan({
+			agentType: "hermes",
+			userActivity: {
+				lastUserInputAt: "2026-08-02T23:00:00Z",
+				recentUserInputCount: 5,
+				complete: true,
+			},
+			complete: true,
+			observedAt: new Date("2026-08-03T01:00:00Z"),
+		});
+
+		expect(readRuntimeUserActivityState(path)).toMatchObject({
+			schemaVersion: "clawdi.runtimeUserActivity.v2",
+			classifierVersion: 2,
+			lastUserInputAt: "2026-08-02T23:00:00.000Z",
+			recentUserInputCount: 5,
+		});
+	});
+
+	test("keeps OpenClaw on the existing persisted state version", () => {
+		const path = statePath();
+		recordRuntimeUserActivityScan({
+			agentType: "openclaw",
+			userActivity: {
+				lastUserInputAt: "2026-08-01T00:00:00Z",
+				recentUserInputCount: 1,
+				complete: true,
+			},
+			complete: true,
+			observedAt: new Date("2026-08-02T00:00:00Z"),
+		});
+		expect(readRuntimeUserActivityState(path)).toMatchObject({
+			schemaVersion: "clawdi.runtimeUserActivity.v1",
+			classifierVersion: 2,
+		});
+	});
+
 	test("keeps the count tied to its scan window and drops it on a newer delta", () => {
 		const path = statePath();
 		recordRuntimeUserActivityScan({
