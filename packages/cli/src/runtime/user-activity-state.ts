@@ -7,11 +7,12 @@ import { RECENT_USER_INPUT_WINDOW_MS } from "../lib/session-activity";
 import { getServeStateDir } from "../serve/paths";
 
 export const RUNTIME_USER_ACTIVITY_CLASSIFIER_VERSION = 2;
+export const HERMES_RUNTIME_USER_ACTIVITY_STATE_VERSION = 2;
 
 type SupportedRuntime = "hermes" | "openclaw";
 
 export interface RuntimeUserActivityState {
-	schemaVersion: "clawdi.runtimeUserActivity.v1";
+	schemaVersion: "clawdi.runtimeUserActivity.v1" | "clawdi.runtimeUserActivity.v2";
 	agentType: SupportedRuntime;
 	classifierVersion: typeof RUNTIME_USER_ACTIVITY_CLASSIFIER_VERSION;
 	classification: "known_last_user_input" | "known_no_user_input" | "unknown";
@@ -35,9 +36,9 @@ export function readRuntimeUserActivityState(path: string): RuntimeUserActivityS
 		const value = JSON.parse(readFileSync(path, "utf-8")) as unknown;
 		if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 		const row = value as Record<string, unknown>;
+		if (!isSupportedRuntime(row.agentType)) return null;
 		if (
-			row.schemaVersion !== "clawdi.runtimeUserActivity.v1" ||
-			!isSupportedRuntime(row.agentType) ||
+			row.schemaVersion !== runtimeUserActivitySchemaVersion(row.agentType) ||
 			row.classifierVersion !== RUNTIME_USER_ACTIVITY_CLASSIFIER_VERSION ||
 			!isClassification(row.classification) ||
 			!isIsoTimestamp(row.observedAt) ||
@@ -60,7 +61,7 @@ export function readRuntimeUserActivityState(path: string): RuntimeUserActivityS
 		if (row.lastUserInputAt !== null && new Date(row.lastUserInputAt).getTime() > observedAt)
 			return null;
 		return {
-			schemaVersion: "clawdi.runtimeUserActivity.v1",
+			schemaVersion: runtimeUserActivitySchemaVersion(row.agentType),
 			agentType: row.agentType,
 			classifierVersion: RUNTIME_USER_ACTIVITY_CLASSIFIER_VERSION,
 			classification: row.classification,
@@ -130,7 +131,7 @@ export function recordRuntimeUserActivityScan(input: {
 		latest !== scanLatest &&
 		Date.parse(latest) >= observedAtMs - RECENT_USER_INPUT_WINDOW_MS;
 	writeState(path, {
-		schemaVersion: "clawdi.runtimeUserActivity.v1",
+		schemaVersion: runtimeUserActivitySchemaVersion(input.agentType),
 		agentType: input.agentType,
 		classifierVersion: RUNTIME_USER_ACTIVITY_CLASSIFIER_VERSION,
 		classification:
@@ -166,7 +167,7 @@ export function markRuntimeUserActivityUnknown(
 	}
 	const failedAt = new Date().toISOString();
 	writeState(path, {
-		schemaVersion: "clawdi.runtimeUserActivity.v1",
+		schemaVersion: runtimeUserActivitySchemaVersion(agentType),
 		agentType,
 		classifierVersion: RUNTIME_USER_ACTIVITY_CLASSIFIER_VERSION,
 		classification: "unknown",
@@ -187,6 +188,14 @@ function writeState(path: string, state: RuntimeUserActivityState): void {
 
 function isSupportedRuntime(value: unknown): value is SupportedRuntime {
 	return value === "hermes" || value === "openclaw";
+}
+
+function runtimeUserActivitySchemaVersion(
+	agentType: SupportedRuntime,
+): RuntimeUserActivityState["schemaVersion"] {
+	return agentType === "hermes"
+		? `clawdi.runtimeUserActivity.v${HERMES_RUNTIME_USER_ACTIVITY_STATE_VERSION}`
+		: "clawdi.runtimeUserActivity.v1";
 }
 
 function isClassification(value: unknown): value is RuntimeUserActivityState["classification"] {
