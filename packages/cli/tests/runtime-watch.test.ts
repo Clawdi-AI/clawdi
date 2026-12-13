@@ -9,6 +9,7 @@ import {
 	readFileSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -24,7 +25,7 @@ import {
 } from "../src/commands/runtime";
 
 import { readRuntimeAppliedState } from "../src/runtime/applied-state";
-import { hermesWebappIssue } from "../src/runtime/hermes-webapp";
+import { hermesWebappDiagnostic, hermesWebappIssue } from "../src/runtime/hermes-webapp";
 import { hostedManifestEgressProfiles } from "../src/runtime/hosted-egress-profiles";
 import { cacheRuntimeLastGoodManifest } from "../src/runtime/manifest";
 import { runtimeConvergenceWithoutApply } from "../src/runtime/manifest-planning";
@@ -1145,6 +1146,7 @@ fi`,
 		expect(hermesWebappIssue(paths)).toBe("bundle_missing");
 		expect(apply(webapp)).toEqual([]);
 		expect(existsSync(dashboard)).toBe(true);
+		expect(hermesWebappDiagnostic(paths)).toBe("untagged_checkout");
 		const auth = webapp.manifest.hermesDashboardAuth;
 		if (!auth) throw new Error("missing Hermes auth fixture");
 		auth.accessRevision++;
@@ -1157,9 +1159,9 @@ fi`,
 		mkdirSync(mirror);
 		const arch = process.arch === "x64" ? "amd64" : "arm64";
 		const asset = `hermes-webapp-linux-${arch}.tar.gz`;
-		const publish = (content: string) => {
+		const publish = (content: string, ...extra: string[]) => {
 			writeFileSync(join(mirror, "index.html"), content);
-			execFileSync("tar", ["-czf", asset, "index.html"], { cwd: mirror });
+			execFileSync("tar", ["-czf", asset, "index.html", ...extra], { cwd: mirror });
 			const digest = createHash("sha256")
 				.update(readFileSync(join(mirror, asset)))
 				.digest("hex");
@@ -1169,7 +1171,7 @@ fi`,
 			join(root, "bin", "curl"),
 			`#!/bin/sh
 while [ "$1" != -o ]; do shift; done
-cp '${mirror}/'"\${3##*/}" "$2"
+cp '${mirror}/'"\${3##*/}" "$2" || { echo -n 404; exit 22; }
 `,
 			{ mode: 0o755 },
 		);
@@ -1220,18 +1222,46 @@ cp '${mirror}/'"\${3##*/}" "$2"
 		);
 		upgrade("v1.0.3");
 		rmSync(join(mirror, "SHA256SUMS"));
-		expect(apply(webapp)).toEqual([]);
+		const warnings = spyOn(log, "warn").mockImplementation(() => {});
+		try {
+			expect(apply(webapp)).toEqual([]);
+			expect(apply(webapp)).toEqual([]);
+			expect(
+				warnings.mock.calls.filter(([event]) => event === "runtime.hermes_webapp_unavailable"),
+			).toHaveLength(1);
+		} finally {
+			warnings.mockRestore();
+		}
+		expect(hermesWebappDiagnostic(paths)).toBe("mirror_not_published");
 		expect(readFileSync(index, "utf8")).toBe("current 102");
 		publish("current 103");
 		writeFileSync(join(mirror, "SHA256SUMS"), `${"0".repeat(64)}  ${asset}\n`);
 		expect(apply(webapp)).toEqual([]);
 		expect(readFileSync(index, "utf8")).toBe("current 102");
+		expect(hermesWebappDiagnostic(paths)).toBe("checksum_mismatch");
+		symlinkSync("../../outside", join(mirror, "link"));
+		writeFileSync(join(mirror, "privileged"), "");
+		chmodSync(join(mirror, "privileged"), 0o4755);
+		for (const entry of ["link", "privileged"]) {
+			publish("current 103", entry);
+			expect(apply(webapp)).toEqual([]);
+			expect(hermesWebappDiagnostic(paths)).toBe("unsafe_archive");
+			expect(readFileSync(index, "utf8")).toBe("current 102");
+		}
 		publish("stale");
 		expect(apply(webapp)).toEqual([]);
 		expect(readFileSync(index, "utf8")).toBe("current 102");
+		expect(hermesWebappDiagnostic(paths)).toBe("freshness_mismatch");
 		publish("current 103");
 		expect(apply(webapp)).toEqual([]);
 		expect(readFileSync(index, "utf8")).toBe("current 103");
+		expect(hermesWebappDiagnostic(paths)).toBeNull();
+		upgrade("v1.0.4");
+		publish("current 104");
+		expect(apply(webapp)).toEqual([]);
+		expect(readFileSync(index, "utf8")).toBe("current 104");
+		expect(existsSync(join(dirname(dist), `v1.0.2-${arch}`))).toBe(false);
+		expect(existsSync(join(dirname(dist), `v1.0.3-${arch}`))).toBe(true);
 		expect(existsSync(buildLog)).toBe(false);
 		expect(apply(legacy)).toEqual([
 			"--user restart hermes-gateway.service",

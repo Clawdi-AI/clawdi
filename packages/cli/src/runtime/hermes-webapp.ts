@@ -6,6 +6,7 @@ import {
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	readlinkSync,
 	renameSync,
@@ -15,12 +16,50 @@ import {
 import { dirname, join } from "node:path";
 import { writePrivateFileAtomic } from "../lib/private-file";
 import { ensureDirectoryWithinTrustedRoot, openTrustedDirectory } from "../lib/trusted-directory";
+import { log } from "../serve/log";
 import { readRuntimeAppliedState } from "./applied-state";
 import { hermesUiUnit } from "./component-observation";
 import { hermesManagedPython } from "./hermes-python";
 import type { RuntimePaths } from "./paths";
-import { downloadRuntimeAsset, sha256File } from "./runtime-asset";
+import { downloadRuntimeAsset, RuntimeAssetDownloadError, sha256File } from "./runtime-asset";
 import { spawnRuntimeUserCommand } from "./runtime-user-command";
+import { writeRuntimePlatformFileAtomic } from "./state";
+
+class RendererError extends Error {}
+
+export function hermesWebappDiagnostic(paths: RuntimePaths): string | null {
+	const file = join(paths.statusRoot, "hermes-webapp.reason");
+	try {
+		return readFileSync(file, "utf8").trim();
+	} catch {
+		return null;
+	}
+}
+
+function report(paths: RuntimePaths, reason: string | null) {
+	if (hermesWebappDiagnostic(paths) === reason) return;
+	const file = join(paths.statusRoot, "hermes-webapp.reason");
+	try {
+		if (reason) writeRuntimePlatformFileAtomic(paths, file, `${reason}\n`);
+		else rmSync(file, { force: true });
+	} catch {
+		log.warn("runtime.hermes_webapp_diagnostic_write_failed", { reason });
+		return;
+	}
+	if (reason) log.warn("runtime.hermes_webapp_unavailable", { reason });
+}
+
+function pruneVersions(root: string, current: string, previous: string | null) {
+	try {
+		for (const entry of readdirSync(root, { withFileTypes: true })) {
+			if (!entry.isDirectory() || !/^v\d+\.\d+\.\d+-(amd64|arm64)$/.test(entry.name)) continue;
+			if (entry.name !== current && entry.name !== previous)
+				rmSync(join(root, entry.name), { recursive: true, force: true });
+		}
+	} catch {
+		log.warn("runtime.hermes_webapp_prune_failed", { current });
+	}
+}
 
 // The service state root is private. Hermes must be able to traverse the renderer store.
 function store(paths: RuntimePaths) {
@@ -62,16 +101,42 @@ function fetchRenderer(tag: string, arch: string, staging: string, dist: string)
 		.split("\n")
 		.find((line) => line.slice(64) === `  ${asset}`)
 		?.slice(0, 64);
-	if (!hash || !/^[a-f0-9]{64}$/.test(hash)) throw new Error("Missing Webapp checksum");
+	if (!hash || !/^[a-f0-9]{64}$/.test(hash)) throw new RendererError("checksum_missing");
 	downloadRuntimeAsset(`${base}/${asset}`, archive, staging, "Hermes Webapp", 60_000);
-	if (sha256File(archive) !== hash) throw new Error("Webapp checksum mismatch");
+	if (sha256File(archive) !== hash) throw new RendererError("checksum_mismatch");
+	// Inspect original modes before extraction can mask special bits or create devices.
+	const entries = spawnSync(
+		"tar",
+		["--numeric-owner", "--quoting-style=escape", "-tvzf", archive],
+		{
+			encoding: "utf8",
+			timeout: 30_000,
+		},
+	);
+	if (
+		entries.status !== 0 ||
+		!entries.stdout
+			.trimEnd()
+			.split("\n")
+			.every((line) => /^[-d]([r-][w-][x-]){3} /.test(line))
+	)
+		throw new RendererError("unsafe_archive");
 	mkdirSync(dist);
-	const tar = spawnSync("tar", ["--no-same-owner", "-xzf", archive, "-C", dist], {
-		timeout: 30_000,
-	});
-	if (tar.status !== 0) throw new Error("Webapp extraction failed");
-	chmodSync(staging, 0o711);
-	chmodSync(dist, 0o755);
+	const tar = spawnSync(
+		"tar",
+		["--no-same-owner", "--no-same-permissions", "-xzf", archive, "-C", dist],
+		{ timeout: 30_000 },
+	);
+	if (tar.status !== 0) throw new RendererError("extraction_failed");
+}
+
+function validateRendererTree(path: string): void {
+	const stat = lstatSync(path);
+	if (stat.mode & 0o7000 || !(stat.isFile() || stat.isDirectory()))
+		throw new RendererError("unsafe_archive");
+	if (stat.isDirectory()) {
+		for (const name of readdirSync(path)) validateRendererTree(join(path, name));
+	}
 }
 
 // Upstream runs freshness.mjs with its managed Node, whose exact version is in the receipt.
@@ -87,7 +152,10 @@ export function prepareHermesWebapp(
 	identity: { uid: number; gid: number },
 ): boolean {
 	const issue = hermesWebappIssue(paths);
-	if (issue === "code_missing") return false;
+	if (issue === "code_missing") {
+		report(paths, issue);
+		return false;
+	}
 	const home = paths.userHome;
 	const source = join(home, ".hermes/hermes-agent");
 	const root = store(paths);
@@ -109,11 +177,15 @@ export function prepareHermesWebapp(
 			String(tags.stdout)
 				.split("\n")
 				.find((value) => /^v\d+\.\d+\.\d+$/.test(value));
-		if (!tag || (process.arch !== "x64" && process.arch !== "arm64")) return keepServing();
+		if (!tag) throw new RendererError("untagged_checkout");
+		if (process.arch !== "x64" && process.arch !== "arm64")
+			throw new RendererError("unsupported_arch");
 		const arch = process.arch === "x64" ? "amd64" : "arm64";
 		const version = `${tag}-${arch}`;
-		if (!issue && readlinkSync(current) === version) {
+		const previous = issue ? null : readlinkSync(current);
+		if (previous === version) {
 			configureDist(paths, current);
+			report(paths, null);
 			return true;
 		}
 		ensureDirectoryWithinTrustedRoot(dirname(dirname(paths.configurationRoot)), root, {
@@ -126,7 +198,10 @@ export function prepareHermesWebapp(
 			const cached = existsSync(target);
 			const dist = cached ? target : join(staging, "dist");
 			if (!cached) fetchRenderer(tag, arch, staging, dist);
-			if (!existsSync(join(dist, "index.html"))) throw new Error("Missing Webapp index");
+			validateRendererTree(dist);
+			if (!existsSync(join(dist, "index.html"))) throw new RendererError("missing_index");
+			chmodSync(staging, 0o711);
+			chmodSync(dist, 0o755);
 			const result = spawnRuntimeUserCommand(
 				hermesManagedPython(home),
 				["-c", CHECK, dist],
@@ -134,17 +209,24 @@ export function prepareHermesWebapp(
 				source,
 				options,
 			);
-			if (result.status !== 0) throw new Error("Webapp freshness mismatch");
+			if (result.status !== 0) throw new RendererError("freshness_mismatch");
 			if (!cached) renameSync(dist, target);
 			const link = join(staging, "current");
 			symlinkSync(version, link);
 			configureDist(paths, current);
 			renameSync(link, current);
+			pruneVersions(root, version, previous);
+			report(paths, null);
 			return true;
 		} finally {
 			rmSync(staging, { recursive: true, force: true });
 		}
-	} catch {
+	} catch (error) {
+		let reason = "activation_failed";
+		if (error instanceof RendererError) reason = error.message;
+		if (error instanceof RuntimeAssetDownloadError)
+			reason = error.status === "404" ? "mirror_not_published" : "download_failed";
+		report(paths, reason);
 		// A mirror can lag a release. Keep serving the last verified UI until the next converge.
 		return keepServing();
 	}

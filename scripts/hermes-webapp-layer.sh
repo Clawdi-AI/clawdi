@@ -31,8 +31,12 @@ layer=$(jq -er --arg path "/$path" '[.history[] | select(.empty_layer != true)] 
 [[ $layer =~ ^[0-9]+$ ]]
 digest=$(jq -er ".layers[$layer].digest" manifest.json)
 fetch blobs "$digest" layer.tar.gz
+# Reject links, devices and special mode bits before tar can create or mask them.
+tar --numeric-owner --quoting-style=escape -tvzf layer.tar.gz "$path/" > entries
+if grep -Evq '^[-d]([r-][w-][x-]){3} ' entries; then exit 1; fi
 mkdir dist
-tar -xzf layer.tar.gz -C dist --strip-components=5 --no-same-owner "$path/"
+tar -xzf layer.tar.gz -C dist --strip-components=5 --no-same-owner --no-same-permissions "$path/"
+unsafe=$(find dist \( ! -type f ! -type d -o -perm /7000 \) -print -quit)
+test -z "$unsafe"
 test -f dist/index.html
-test -z "$(find dist ! -type f ! -type d -print -quit)"
 printf '%s manifest %s, Webapp layer %s\n' "$arch" "$manifest" "$digest" > provenance

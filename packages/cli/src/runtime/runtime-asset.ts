@@ -12,6 +12,15 @@ export function sha256File(path: string): string | null {
 	}
 }
 
+export class RuntimeAssetDownloadError extends Error {
+	constructor(
+		message: string,
+		readonly status: string,
+	) {
+		super(message);
+	}
+}
+
 export function downloadRuntimeAsset(
 	url: string,
 	destination: string,
@@ -21,7 +30,19 @@ export function downloadRuntimeAsset(
 ): void {
 	const result = spawnSync(
 		"curl",
-		["-fsSL", "--proto", "=https", "--tlsv1.2", "--retry", "3", "-o", destination, url],
+		[
+			"-fsSL",
+			"--proto",
+			"=https",
+			"--tlsv1.2",
+			"--retry",
+			"3",
+			"--write-out",
+			"%{http_code}",
+			"-o",
+			destination,
+			url,
+		],
 		{
 			cwd,
 			encoding: "utf8",
@@ -30,11 +51,10 @@ export function downloadRuntimeAsset(
 		},
 	);
 	if (result.status !== 0) {
-		const detail = [result.stderr, result.stdout]
-			.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-			.join("\n")
-			.trim()
-			.slice(-2000);
-		throw new Error(`${label} download failed${detail ? `: ${detail}` : ""}`);
+		const detail = result.stderr?.trim().slice(-2000);
+		throw new RuntimeAssetDownloadError(
+			`${label} download failed${detail ? `: ${detail}` : ""}`,
+			result.stdout,
+		);
 	}
 }

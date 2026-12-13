@@ -592,7 +592,12 @@ stable tag at the installed Hermes commit. It verifies the archive checksum and
 runs the same upstream check as the runtime user before atomically switching
 `/opt/clawdi/hermes-webapp/current`. The root-owned `/etc/hermes/.env` sets
 `HERMES_WEBAPP_DIST` to this symlink. Renderer updates take effect immediately
-without a gateway restart. If verification fails, the existing UI keeps serving.
+without a gateway restart. The store retains the active and previous versions.
+Both the mirror and CLI reject special permission bits and entries other than
+regular files and directories. If verification fails, the existing UI keeps
+serving. Observation reports the activation reason, such as `untagged_checkout`,
+`mirror_not_published`, `checksum_mismatch` or `freshness_mismatch`. The CLI
+logs each change of reason and clears the diagnostic on success.
 
 The CLI sets `webapp.enabled`, `webapp.host`,
 `webapp.port` and `webapp.public_url`, clears `dashboard.public_url` and
