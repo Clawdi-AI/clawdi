@@ -381,7 +381,7 @@ Clawdi therefore activates egress and proves tenant CA readability before a
 necessary gateway install, projects native authentication first, and publishes
 the OpenClaw drop-in after installation. Final activation processes system
 roles before user roles; this is not a dependency requiring the sync daemon to
-wait for the gateway. Hermes builds a missing Webapp bundle before gateway activation. Files has its own readiness probe, and runtime-watch applies
+wait for the gateway. Hermes uses a verified prebuilt Webapp bundle. Files has its own readiness probe, and runtime-watch applies
 are serialized by the convergence lock. Both system and user managers are
 reloaded when they report `NeedDaemonReload`, including edits predating the
 current filesystem snapshot. Reused HOME units remain guarded by their
@@ -581,8 +581,25 @@ files changed but apply was skipped, init/watch status reports
 `systemdApply.applied=false` instead of hiding the divergence.
 
 Hermes serves its Webapp from `hermes-gateway.service` at `0.0.0.0:9119`.
-The CLI builds the bundle only during anonymous warm-up or a fresh Webapp
-installation. It sets `webapp.enabled`, `webapp.host`,
+The hourly [mirror workflow](../.github/workflows/hermes-webapp-mirror.yml)
+extracts each Linux architecture's renderer from the official Hermes image
+and verifies it against the stable Git tag using upstream's freshness checker.
+The release `hermes-webapp-vX.Y.Z` includes both archives, checksums, the
+upstream license and the source image digests.
+
+During warm-up, installation and Webapp convergence, the CLI selects the exact
+stable tag at the installed Hermes commit. It verifies the archive checksum and
+runs the same upstream check as the runtime user before atomically switching
+`/opt/clawdi/hermes-webapp/current`. The root-owned `/etc/hermes/.env` sets
+`HERMES_WEBAPP_DIST` to this symlink. Renderer updates take effect immediately
+without a gateway restart. The store retains the active and previous versions.
+Both the mirror and CLI reject special permission bits and entries other than
+regular files and directories. If verification fails, the existing UI keeps
+serving. Observation reports the activation reason, such as `untagged_checkout`,
+`mirror_not_published`, `checksum_mismatch` or `freshness_mismatch`. The CLI
+logs each change of reason and clears the diagnostic on success.
+
+The CLI sets `webapp.enabled`, `webapp.host`,
 `webapp.port` and `webapp.public_url`, clears `dashboard.public_url` and
 keeps `dashboard.oauth.self_hosted` and `dashboard.trusted_proxies` for
 [Webapp authentication](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/webapp-auth.md).
@@ -591,13 +608,10 @@ The Webapp opens at the published root and includes a host terminal.
 The CLI stops and removes `clawdi-hermes-dashboard.service` before restarting
 the gateway once. Switching back disables the Webapp and restarts the gateway
 before starting the legacy dashboard. A Webapp access revision change also
-restarts the gateway. When an existing dashboard instance lacks the listener
-(`code_missing`), the bundle (`bundle_missing`) or a current build (`bundle_stale`),
-convergence keeps the dashboard, reports the reason in observation diagnostics
-and continues applying other changes. Access resets restart the dashboard during fallback. The
-[upstream listener](https://github.com/NousResearch/hermes-agent/blob/main/gateway/webapp_listener.py#L418-L435)
-rejects `.hermes-stale` even with an index present. See
-[Official Update Compatibility](#official-update-compatibility) for preparation.
+restarts the gateway. When the listener is missing (`code_missing`) or a
+verified renderer is unavailable (`bundle_missing`), dashboard instances keep
+serving the dashboard. Access resets restart the dashboard during fallback.
+See [Official Update Compatibility](#official-update-compatibility).
 
 ### Incus Files Companion
 
@@ -2290,40 +2304,11 @@ The update transaction belongs to Hermes/OpenClaw. Clawdi may observe status,
 surface diagnostics, and restart programs, but it must not emulate or wrap
 `hermes update` or `openclaw update`.
 
-For existing Hosted Hermes instances, run `hermes update --yes` as the runtime
-user in a detached user service if `code_missing` is reported. Wait for successful
-completion and verify `hermes --version` and `gateway/webapp_listener.py` under
-`$HOME/.hermes/hermes-agent`. A dashboard-only install can still need an explicit
-bundle build after update.
-
-For `bundle_missing` or `bundle_stale`, use the same runtime user's login
-environment and systemd user bus. A fresh build peaked at 3.47 GiB of sampled
-anonymous memory. Check available memory and reserve headroom for live services.
-The example requires over 4 GiB of free capacity for the build alone. On a
-4 GiB instance, arrange extra capacity first. Confirm the user manager enforces the memory controller.
-
-```sh
-systemd-run --user --no-block --unit=ops-hermes-webapp --service-type=oneshot \
-  -p RemainAfterExit=yes -p TimeoutStartSec=60min -p WorkingDirectory="$HOME" \
-  -p MemoryHigh=3500M -p MemoryMax=4G --setenv=PATH="$PATH" \
-  "$HOME/.local/bin/hermes" webapp --build-only
-systemctl --user show ops-hermes-webapp -p ActiveState -p SubState -p Result \
-  -p ExecMainStatus -p ExecMainExitTimestamp -p MemoryPeak -p EffectiveMemoryMax
-```
-
-Wait for `active/exited`, `Result=success`, status zero and a completed exit
-timestamp. On failure, check `journalctl --user -u ops-hermes-webapp` for OOM
-or build errors. Verify the output before requesting the Webapp shape:
-
-```sh
-dist="$HOME/.hermes/hermes-agent/apps/desktop/dist-webapp"
-test -f "$dist/index.html" && test ! -e "$dist/.hermes-stale" &&
-  systemctl --user stop ops-hermes-webapp
-```
-
-With the Webapp shape requested, the next full convergence switches ownership.
-Verify `hermes-gateway.service` is active, the dashboard unit is gone and the
-UI readiness probes on port 9119 pass.
+For `code_missing` or an untagged checkout, update to a supported stable
+Hermes release using `hermes update --yes` as the runtime user in a detached
+user service. For `bundle_missing`, check that the mirror has published the
+installed tag. The next full Webapp convergence retries preparation. Verify
+`hermes-gateway.service` owns port 9119 and `/api/status` and `/login` succeed.
 
 Runtime-owned services use the same generated run-config and systemd model, but
 they are not user commands and do not receive command shims. Gateway units must

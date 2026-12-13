@@ -9,6 +9,7 @@ import {
 	readFileSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -24,9 +25,9 @@ import {
 } from "../src/commands/runtime";
 
 import { readRuntimeAppliedState } from "../src/runtime/applied-state";
+import { hermesWebappDiagnostic, hermesWebappIssue } from "../src/runtime/hermes-webapp";
 import { hostedManifestEgressProfiles } from "../src/runtime/hosted-egress-profiles";
 import { cacheRuntimeLastGoodManifest } from "../src/runtime/manifest";
-import { hermesWebappIssue } from "../src/runtime/manifest-install";
 import { runtimeConvergenceWithoutApply } from "../src/runtime/manifest-planning";
 
 import { HOSTED_RUNTIME_BUNDLE_V2_MEDIA_TYPE } from "../src/runtime/manifest-source";
@@ -1088,6 +1089,7 @@ exit 64
 		process.env.CLAWDI_SERVICE_STATE_DIR = state;
 		process.env.CLAWDI_RUN_DIR = run;
 		installSuccessfulSystemctlFixture(join(run, "egress", "systemd", "ca.pem"), logPath);
+		process.env.PATH = `${join(root, "bin")}:${process.env.PATH}`;
 		const command = writeHermesVersionBinary(home, "0.20.1");
 		const buildLog = join(root, "unexpected-build");
 		writeFileSync(
@@ -1133,17 +1135,18 @@ fi`,
 				.filter((line) => /^--user (start|stop|restart) .*hermes/.test(line));
 		};
 		apply(legacy);
-		expect(hermesWebappIssue(home)).toBe("code_missing");
+		expect(hermesWebappIssue(paths)).toBe("code_missing");
 		expect(apply(webapp)).toEqual([]);
 		const dashboard = join(paths.systemdUserRoot, "clawdi-hermes-dashboard.service");
 		expect(existsSync(dashboard)).toBe(true);
 		const app = join(home, ".hermes", "hermes-agent");
 		mkdirSync(join(app, "gateway"), { recursive: true });
 		writeFileSync(join(app, "gateway", "webapp_listener.py"), "");
-		const dist = join(app, "apps", "desktop", "dist-webapp");
-		expect(hermesWebappIssue(home)).toBe("bundle_missing");
+		const dist = join(root, "opt/clawdi/hermes-webapp/current");
+		expect(hermesWebappIssue(paths)).toBe("bundle_missing");
 		expect(apply(webapp)).toEqual([]);
 		expect(existsSync(dashboard)).toBe(true);
+		expect(hermesWebappDiagnostic(paths)).toBe("untagged_checkout");
 		const auth = webapp.manifest.hermesDashboardAuth;
 		if (!auth) throw new Error("missing Hermes auth fixture");
 		auth.accessRevision++;
@@ -1152,14 +1155,52 @@ fi`,
 		expect(readHermesConfigYaml(home).dashboard).toMatchObject({
 			oauth: { self_hosted: { client_id: auth.clientId } },
 		});
-		mkdirSync(dist, { recursive: true });
-		writeFileSync(join(dist, "index.html"), "previous build");
-		writeFileSync(join(dist, ".hermes-stale"), "");
-		expect(hermesWebappIssue(home)).toBe("bundle_stale");
-		expect(apply(webapp)).toEqual([]);
-		expect(existsSync(dashboard)).toBe(true);
-		expect(existsSync(buildLog)).toBe(false);
-		rmSync(join(dist, ".hermes-stale"));
+		const mirror = join(root, "mirror");
+		mkdirSync(mirror);
+		const arch = process.arch === "x64" ? "amd64" : "arm64";
+		const asset = `hermes-webapp-linux-${arch}.tar.gz`;
+		const publish = (content: string, ...extra: string[]) => {
+			writeFileSync(join(mirror, "index.html"), content);
+			execFileSync("tar", ["-czf", asset, "index.html", ...extra], { cwd: mirror });
+			const digest = createHash("sha256")
+				.update(readFileSync(join(mirror, asset)))
+				.digest("hex");
+			writeFileSync(join(mirror, "SHA256SUMS"), `${digest}  ${asset}\n`);
+		};
+		writeFileSync(
+			join(root, "bin", "curl"),
+			`#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+cp '${mirror}/'"\${3##*/}" "$2" || { echo -n 404; exit 22; }
+`,
+			{ mode: 0o755 },
+		);
+		const git = (...args: string[]) => execFileSync("git", args, { cwd: app });
+		git("init", "-q");
+		const upgrade = (tag: string) => {
+			git(
+				"-c",
+				"user.name=test",
+				"-c",
+				"user.email=test@example.org",
+				"commit",
+				"--allow-empty",
+				"-qm",
+				tag,
+			);
+			git("tag", tag);
+		};
+		const python = join(app, "venv/bin/python");
+		writeFileSync(
+			python,
+			readFileSync(python, "utf8").replace(
+				'case "$*" in',
+				`case "$*" in
+  *source_product_current*) grep -q '^current' "$3/index.html"; exit $? ;;`,
+			),
+		);
+		upgrade("v1.0.2");
+		publish("current 102");
 		expect(apply(webapp)).toEqual([
 			"--user stop clawdi-hermes-dashboard.service",
 			"--user restart hermes-gateway.service",
@@ -1174,6 +1215,54 @@ fi`,
 		});
 		expect(config.dashboard).not.toHaveProperty("public_url");
 		expect(apply(webapp)).toEqual([]);
+		const index = join(dist, "index.html");
+		expect(readFileSync(index, "utf8")).toBe("current 102");
+		expect(readFileSync(join(root, "etc/hermes/.env"), "utf8")).toBe(
+			`HERMES_WEBAPP_DIST=${dist}\n`,
+		);
+		upgrade("v1.0.3");
+		rmSync(join(mirror, "SHA256SUMS"));
+		const warnings = spyOn(log, "warn").mockImplementation(() => {});
+		try {
+			expect(apply(webapp)).toEqual([]);
+			expect(apply(webapp)).toEqual([]);
+			expect(
+				warnings.mock.calls.filter(([event]) => event === "runtime.hermes_webapp_unavailable"),
+			).toHaveLength(1);
+		} finally {
+			warnings.mockRestore();
+		}
+		expect(hermesWebappDiagnostic(paths)).toBe("mirror_not_published");
+		expect(readFileSync(index, "utf8")).toBe("current 102");
+		publish("current 103");
+		writeFileSync(join(mirror, "SHA256SUMS"), `${"0".repeat(64)}  ${asset}\n`);
+		expect(apply(webapp)).toEqual([]);
+		expect(readFileSync(index, "utf8")).toBe("current 102");
+		expect(hermesWebappDiagnostic(paths)).toBe("checksum_mismatch");
+		symlinkSync("../../outside", join(mirror, "link"));
+		writeFileSync(join(mirror, "privileged"), "");
+		chmodSync(join(mirror, "privileged"), 0o4755);
+		for (const entry of ["link", "privileged"]) {
+			publish("current 103", entry);
+			expect(apply(webapp)).toEqual([]);
+			expect(hermesWebappDiagnostic(paths)).toBe("unsafe_archive");
+			expect(readFileSync(index, "utf8")).toBe("current 102");
+		}
+		publish("stale");
+		expect(apply(webapp)).toEqual([]);
+		expect(readFileSync(index, "utf8")).toBe("current 102");
+		expect(hermesWebappDiagnostic(paths)).toBe("freshness_mismatch");
+		publish("current 103");
+		expect(apply(webapp)).toEqual([]);
+		expect(readFileSync(index, "utf8")).toBe("current 103");
+		expect(hermesWebappDiagnostic(paths)).toBeNull();
+		upgrade("v1.0.4");
+		publish("current 104");
+		expect(apply(webapp)).toEqual([]);
+		expect(readFileSync(index, "utf8")).toBe("current 104");
+		expect(existsSync(join(dirname(dist), `v1.0.2-${arch}`))).toBe(false);
+		expect(existsSync(join(dirname(dist), `v1.0.3-${arch}`))).toBe(true);
+		expect(existsSync(buildLog)).toBe(false);
 		expect(apply(legacy)).toEqual([
 			"--user restart hermes-gateway.service",
 			"--user start clawdi-hermes-dashboard.service",

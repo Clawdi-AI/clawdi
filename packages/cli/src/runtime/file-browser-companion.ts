@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	chownSync,
@@ -23,6 +22,7 @@ import {
 } from "./file-browser-isolation";
 import type { RuntimeManifest } from "./manifest-contract";
 import type { RuntimePaths } from "./paths";
+import { downloadRuntimeAsset, sha256File } from "./runtime-asset";
 import type { RuntimeSystemdUserProgram } from "./runtime-systemd-reconciliation";
 import { runningAsRoot } from "./runtime-user-command";
 
@@ -69,16 +69,6 @@ function selectedAsset(
 	if (arch === "x64") return companion.assets.amd64;
 	if (arch === "arm64") return companion.assets.arm64;
 	throw new Error(`Files companion does not support runtime architecture ${arch}`);
-}
-
-function sha256File(path: string): string | null {
-	try {
-		const stat = lstatSync(path);
-		if (!stat.isFile() || stat.isSymbolicLink()) return null;
-		return createHash("sha256").update(readFileSync(path)).digest("hex");
-	} catch {
-		return null;
-	}
 }
 
 function candidateIsValid(paths: RuntimePaths, sha256: string): boolean {
@@ -205,27 +195,6 @@ function ensureOwnedDirectory(
 	chmodSync(path, mode);
 }
 
-function defaultDownload(url: string, destination: string, paths: RuntimePaths): void {
-	const result = spawnSync(
-		"curl",
-		["-fsSL", "--proto", "=https", "--tlsv1.2", "--retry", "3", "-o", destination, url],
-		{
-			cwd: paths.fileBrowserInstallRoot,
-			encoding: "utf8",
-			maxBuffer: 64 * 1024,
-			timeout: 300_000,
-		},
-	);
-	if (result.status !== 0) {
-		const detail = [result.stderr, result.stdout]
-			.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-			.join("\n")
-			.trim()
-			.slice(-2000);
-		throw new Error(`Files companion download failed${detail ? `: ${detail}` : ""}`);
-	}
-}
-
 function installCandidate(
 	companion: NonNullable<FileBrowserCompanion> | null,
 	paths: RuntimePaths,
@@ -239,7 +208,7 @@ function installCandidate(
 	try {
 		const binary = join(staging, FILE_BROWSER_BINARY);
 		if (options.download) options.download(asset.url, binary);
-		else defaultDownload(asset.url, binary, paths);
+		else downloadRuntimeAsset(asset.url, binary, paths.fileBrowserInstallRoot, "Files companion");
 		const actualSha256 = sha256File(binary);
 		if (actualSha256 !== asset.sha256.toLowerCase()) {
 			throw new Error(

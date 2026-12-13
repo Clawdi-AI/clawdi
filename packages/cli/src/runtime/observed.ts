@@ -34,10 +34,10 @@ import {
 	hermesGatewayIsReady,
 	hermesRestartDrain,
 } from "./hermes-channel-health";
+import { hermesWebappDiagnostic, hermesWebappIssue } from "./hermes-webapp";
 import { readHostedAgentPluginsObservation } from "./hosted-agent-plugin-observation";
 import { installedOpenClawCommandPath } from "./hosted-openclaw-context";
 import { readHostedSkillsObservation } from "./hosted-skill-observation";
-import { hermesWebappIssue } from "./manifest-install";
 import { providerHealthReasons } from "./manifest-providers";
 import { hostedRuntimeBundleV2Schema, loadCommittedRuntimeManifest } from "./manifest-source";
 import { openClawHotApplyEnabled } from "./openclaw-warm-gateway";
@@ -248,13 +248,15 @@ export async function readHostedRuntimeObserved(
 	}
 
 	if (boot.error) observed.error = boot.error;
-	else if (
-		"manifest" in committed &&
-		committed.manifest.runtimes.hermes?.webapp &&
-		appliedState?.activated["clawdi-hermes-dashboard.service"]
-	) {
-		const issue = hermesWebappIssue(paths.userHome) ?? "switch_pending";
-		observed.error = `Hermes Webapp unavailable (${issue}), using the legacy dashboard`;
+	else if ("manifest" in committed && committed.manifest.runtimes.hermes?.webapp) {
+		const reason = hermesWebappDiagnostic(paths);
+		if (appliedState?.activated["clawdi-hermes-dashboard.service"]) {
+			const issue = hermesWebappIssue(paths) ?? "bundle_missing";
+			const detail = reason && reason !== issue ? `, ${reason}` : "";
+			observed.error = `Hermes Webapp unavailable (${issue}${detail}), using the legacy dashboard`;
+		} else if (reason) {
+			observed.error = `Hermes Webapp update pending (${reason})`;
+		}
 	}
 	const convergeError = runtimeConvergeError(watchStatus);
 	if (convergeError) observed.convergeError = convergeError;
