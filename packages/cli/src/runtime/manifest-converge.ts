@@ -28,6 +28,7 @@ import {
 import {
 	beginHermesConfigTransaction,
 	commitHermesConfigTransaction,
+	getHermesRawConfigValue,
 	type HermesConfigTransaction,
 } from "./hermes-config";
 import {
@@ -191,7 +192,7 @@ interface RuntimeConvergenceContext {
 	egressProfileBundle: ReturnType<typeof buildEgressProfileBundle>;
 	plannedEgressProfileBundlePath: string | null;
 	appliedState: ReturnType<typeof readRuntimeAppliedState>;
-	previousChannelManifest: RuntimeManifest | null;
+	previousManifest: RuntimeManifest | null;
 	previousProjectedProviderIds: Record<string, string[]>;
 	providerOwnership: ProviderOwnership;
 	connectionPlans: Record<string, PreparedConnectionProviderTransfers>;
@@ -207,6 +208,7 @@ interface RuntimeConvergenceState {
 	previousOpenClawCredentialGeneration: string[] | null;
 	skillEvidence: HostedSkillEvidence[];
 	nativeCredentialChangedRuntimes: Set<string>;
+	hermesDashboardAuthChanged: boolean;
 	nativeCredentialProviderIds: Record<string, string[]>;
 	agentPluginTransaction: HostedAgentPluginTransaction | null;
 	agentPluginFailedNames: Set<string>;
@@ -321,7 +323,7 @@ function initializeRuntimeConvergence(
 	const appliedState = readRuntimeAppliedState(paths);
 	// Reuse committed content authority, never provider names, to authorize channel removal.
 	const committed = appliedState ? loadCommittedRuntimeManifest(paths, applyContext) : null;
-	const previousChannelManifest =
+	const previousManifest =
 		committed &&
 		"manifest" in committed &&
 		committed.manifest.instanceId === manifest.instanceId &&
@@ -349,6 +351,7 @@ function initializeRuntimeConvergence(
 		previousOpenClawCredentialGeneration: null,
 		skillEvidence: [],
 		nativeCredentialChangedRuntimes: new Set(),
+		hermesDashboardAuthChanged: false,
 		nativeCredentialProviderIds: {},
 		agentPluginTransaction: null,
 		agentPluginFailedNames: new Set(),
@@ -401,7 +404,7 @@ function initializeRuntimeConvergence(
 			egressProfileBundle,
 			plannedEgressProfileBundlePath,
 			appliedState,
-			previousChannelManifest,
+			previousManifest,
 			previousProjectedProviderIds,
 			providerOwnership,
 			connectionPlans: {},
@@ -1197,7 +1200,7 @@ function applyRuntimeEntryProjections(
 					workspaceRoot,
 					hermesWhatsAppAuthDir,
 					hermesConfig,
-					context.previousChannelManifest,
+					context.previousManifest,
 					state.withdrawnOpenClawChannels,
 				);
 			} catch (error) {
@@ -1393,7 +1396,9 @@ function activateRuntimeServices(
 						.filter(
 							(program) =>
 								state.nativeCredentialChangedRuntimes.has(program.runtime) ||
-								(program.runtime === "hermes" && state.hermesChannelEnablementRepairs.length > 0),
+								(program.runtime === "hermes" &&
+									(state.hermesChannelEnablementRepairs.length > 0 ||
+										(program.service === "dashboard" && state.hermesDashboardAuthChanged))),
 						)
 						.map(runtimeSystemdUserUnitName),
 				]),
@@ -1625,6 +1630,16 @@ export function convergeRuntimeManifest(
 	context.hermesConfig = profileRuntimeStep("converge.hermes-config", () =>
 		beginRuntimeHermesConfig(context, state),
 	);
+	// The dashboard loads its OIDC client at startup. Prefer committed identity so
+	// a failed activation is retried even after config.yaml has been written.
+	const auth = context.manifest.hermesDashboardAuth;
+	if (auth && context.hermesConfig && context.manifest.runtimes.hermes?.services.dashboard) {
+		const previousClient =
+			context.previousManifest?.hermesDashboardAuth?.clientId ??
+			getHermesRawConfigValue(context.hermesConfig, "dashboard.oauth.self_hosted.client_id").value;
+		state.hermesDashboardAuthChanged =
+			typeof previousClient === "string" && previousClient !== auth.clientId;
+	}
 	const planResult = profileRuntimeStep("converge.plan", () =>
 		prepareRuntimeConvergencePlan(context, state),
 	);

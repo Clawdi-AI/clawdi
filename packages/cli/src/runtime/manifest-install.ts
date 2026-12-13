@@ -96,27 +96,31 @@ export function runtimeInstallTimeoutMs(): number {
 	);
 	return DEFAULT_RUNTIME_INSTALL_TIMEOUT_MS;
 }
-export const HERMES_WEBAPP_FALLBACK =
-	"Hermes Webapp unavailable; using the legacy dashboard until hermes update";
+export function hermesWebappIssue(home: string) {
+	const root = runtimeAppRoot("hermes", home);
+	if (!root || !existsSync(join(root, "gateway", "webapp_listener.py"))) return "code_missing";
+	const dist = join(root, "apps", "desktop", "dist-webapp");
+	if (!existsSync(join(dist, "index.html"))) return "bundle_missing";
+	// The gateway refuses stale bundles even when the previous index is present.
+	return existsSync(join(dist, ".hermes-stale")) ? "bundle_stale" : null;
+}
 
+/** Only for anonymous warm-up and first installation, before serving tenants. */
 export function prepareHermesWebapp(
 	paths: RuntimePaths,
 	identity: { uid: number; gid: number },
 ): boolean {
 	const home = paths.userHome;
-	const root = runtimeAppRoot("hermes", home);
+	const issue = hermesWebappIssue(home);
+	if (!issue) return true;
 	const command = runtimeCommandPath("hermes", home);
-	if (!root || !command || !existsSync(join(root, "gateway", "webapp_listener.py"))) return false;
-	const dist = join(root, "apps", "desktop", "dist-webapp");
-	const ready = () =>
-		existsSync(join(dist, "index.html")) && !existsSync(join(dist, ".hermes-stale"));
-	if (ready()) return true;
+	if (!command || issue === "code_missing") return false;
 	const result = spawnRuntimeUserCommand(command, ["webapp", "--build-only"], home, home, {
 		runtimeUid: identity.uid,
 		runtimeGid: identity.gid,
 		timeoutMs: runtimeInstallTimeoutMs(),
 	});
-	if (result.status !== 0 || result.error || !ready()) {
+	if (result.status !== 0 || result.error || hermesWebappIssue(home)) {
 		const logPath = writeRuntimeInstallerLog(paths, "hermes-webapp", result);
 		throw new Error(`Hermes Webapp build failed; see ${logPath}`);
 	}
@@ -403,7 +407,10 @@ export function observeRuntimeInstall(
 	if (observation.error) return observation;
 	if (name === "hermes" && runtime.webapp) {
 		try {
-			if (prepareHermesWebapp(paths, identity)) return observation;
+			// Reinstalling a missing executable on a claimed runtime is not a fresh boot.
+			const fresh = observation.status === "installed" && !existsSync(paths.appliedState);
+			if (fresh ? prepareHermesWebapp(paths, identity) : !hermesWebappIssue(home))
+				return observation;
 		} catch (error) {
 			return {
 				...observation,
