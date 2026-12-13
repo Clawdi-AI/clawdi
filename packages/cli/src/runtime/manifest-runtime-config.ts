@@ -101,6 +101,7 @@ function updateManagedLocaleFile(
 function applyHermesDashboardConfig(
 	context: HermesConfigTransaction,
 	auth: NonNullable<RuntimeManifest["hermesDashboardAuth"]>,
+	webapp: RuntimeManifest["runtimes"][string]["webapp"],
 ): void {
 	reconcileHermesConfigValue(context, "dashboard.basic_auth", undefined);
 	reconcileHermesConfigValue(context, "dashboard.oauth", {
@@ -110,7 +111,19 @@ function applyHermesDashboardConfig(
 			scopes: "openid profile email",
 		},
 	});
-	reconcileHermesConfigValue(context, "dashboard.public_url", auth.publicUrl);
+	reconcileHermesConfigValue(context, "dashboard.public_url", webapp ? undefined : auth.publicUrl);
+	if (webapp) {
+		reconcileHermesConfigValue(context, "webapp.enabled", true);
+		reconcileHermesConfigValue(context, "webapp.host", webapp.host);
+		reconcileHermesConfigValue(context, "webapp.port", webapp.port);
+		reconcileHermesConfigValue(context, "webapp.public_url", auth.publicUrl);
+	} else if (
+		getHermesRawConfigValue(context, "webapp.port").value === 9119 &&
+		getHermesRawConfigValue(context, "webapp.host").value === "0.0.0.0"
+	) {
+		reconcileHermesConfigValue(context, "webapp.enabled", false);
+		reconcileHermesConfigValue(context, "webapp.public_url", undefined);
+	}
 	reconcileHermesConfigValue(context, "dashboard.trusted_proxies", auth.trustedProxies);
 	const currentDisabled = getHermesRawConfigValue(context, "plugins.disabled");
 	if (
@@ -147,7 +160,7 @@ export function applyHostedRuntimeConfigProjection(
 		const auth = manifest.hermesDashboardAuth;
 		const hermesHome = join(home, ".hermes");
 		reconcileHermesConfigValue(hermesConfig, "terminal.cwd", workspaceRoot);
-		if (auth) applyHermesDashboardConfig(hermesConfig, auth);
+		if (auth) applyHermesDashboardConfig(hermesConfig, auth, manifest.runtimes.hermes?.webapp);
 		if (locale) reconcileHermesConfigValue(hermesConfig, "timezone", locale.timezone);
 		return locale
 			? updateManagedLocaleFile(join(hermesHome, "SOUL.md"), managedLocaleBlock(locale))

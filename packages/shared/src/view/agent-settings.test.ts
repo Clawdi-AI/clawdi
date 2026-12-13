@@ -70,7 +70,7 @@ describe("computeStatusDetailsPresentation", () => {
 				hostedDeploymentFixture({ status: "stopped", runtime: "hermes" }),
 				quiet,
 			)?.description,
-		).toBe("Agent is stopped. Channels and Hermes Dashboard are unavailable.");
+		).toBe("Agent is stopped. Channels and Hermes Webapp are unavailable.");
 	});
 });
 

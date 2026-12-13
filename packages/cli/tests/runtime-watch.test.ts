@@ -26,6 +26,7 @@ import {
 import { readRuntimeAppliedState } from "../src/runtime/applied-state";
 import { hostedManifestEgressProfiles } from "../src/runtime/hosted-egress-profiles";
 import { cacheRuntimeLastGoodManifest } from "../src/runtime/manifest";
+import { hermesWebappIssue } from "../src/runtime/manifest-install";
 import { runtimeConvergenceWithoutApply } from "../src/runtime/manifest-planning";
 
 import { HOSTED_RUNTIME_BUNDLE_V2_MEDIA_TYPE } from "../src/runtime/manifest-source";
@@ -46,6 +47,7 @@ import { writeFakeOpenClawConfigMutationSdk } from "../src/test-support/openclaw
 import {
 	applyRuntimeBundleChannelsToManifestLoad,
 	CANONICAL_TEST_CONTEXT,
+	convergeAndCommitTestRuntimeManifest,
 	convergeRuntimeManifest,
 	expectEgressProfileBundleUsesSecretRef,
 	explicitTestApplyContext,
@@ -63,6 +65,7 @@ import {
 	installRuntimeTestHooks,
 	installSuccessfulSystemctlFixture,
 	loadRemoteRuntimeManifest,
+	readHermesConfigYaml,
 	readSystemdEnvFile,
 	readSystemdSystemUnit,
 	root,
@@ -1074,6 +1077,113 @@ exit 64
 			restoreReadinessPort();
 		}
 	});
+
+	it("hands 9119 between the dashboard and gateway once per switch after Hermes gains Webapp support", () => {
+		const home = join(root, "home", "clawdi");
+		const state = join(root, "var", "lib", "clawdi");
+		const run = join(root, "run", "clawdi");
+		const logPath = join(root, "webapp-systemctl.log");
+		process.env.HOME = home;
+		process.env.CLAWDI_RUNTIME_MODE = "hosted";
+		process.env.CLAWDI_SERVICE_STATE_DIR = state;
+		process.env.CLAWDI_RUN_DIR = run;
+		installSuccessfulSystemctlFixture(join(run, "egress", "systemd", "ca.pem"), logPath);
+		const command = writeHermesVersionBinary(home, "0.20.1");
+		const buildLog = join(root, "unexpected-build");
+		writeFileSync(
+			command,
+			readFileSync(command, "utf8").replace(
+				"set -euo pipefail",
+				`set -euo pipefail
+if [ "$*" = "webapp --build-only" ]; then
+  touch '${buildLog}'
+  exit 1
+fi`,
+			),
+		);
+		seedCurrentCliInstall(state, TEST_RUNNING_CLI_VERSION);
+		const paths = getRuntimePaths();
+		mkdirSync(paths.systemdUserRoot, { recursive: true });
+		writeFileSync(
+			join(paths.systemdUserRoot, "hermes-gateway.service"),
+			"[Service]\nExecStart=hermes gateway run\n",
+		);
+		const legacy = hostedHermesDashboardCapabilityLoad(home);
+		legacy.applyContext = explicitTestApplyContext(legacy.manifest);
+		const webapp = structuredClone(legacy);
+		webapp.manifest.runtimes.hermes.services = {};
+		webapp.manifest.runtimes.hermes.webapp = { host: "0.0.0.0", port: 9119 };
+		const apply = (load: typeof legacy) => {
+			writeFileSync(logPath, "");
+			const before = readSystemdUnitSnapshot(paths);
+			const convergence = convergeAndCommitTestRuntimeManifest(load, paths, {
+				systemdApply: {
+					activateEgressPrerequisite: () => ({
+						applied: true,
+						systemUnitsChanged: [],
+						userUnitsChanged: [],
+					}),
+					activate: (options) =>
+						applySystemdRuntimeUpdate(paths, before, readSystemdUnitSnapshot(paths), options),
+				},
+			});
+			expect(convergence.installErrors).toEqual([]);
+			return readFileSync(logPath, "utf8")
+				.split("\n")
+				.filter((line) => /^--user (start|stop|restart) .*hermes/.test(line));
+		};
+		apply(legacy);
+		expect(hermesWebappIssue(home)).toBe("code_missing");
+		expect(apply(webapp)).toEqual([]);
+		const dashboard = join(paths.systemdUserRoot, "clawdi-hermes-dashboard.service");
+		expect(existsSync(dashboard)).toBe(true);
+		const app = join(home, ".hermes", "hermes-agent");
+		mkdirSync(join(app, "gateway"), { recursive: true });
+		writeFileSync(join(app, "gateway", "webapp_listener.py"), "");
+		const dist = join(app, "apps", "desktop", "dist-webapp");
+		expect(hermesWebappIssue(home)).toBe("bundle_missing");
+		expect(apply(webapp)).toEqual([]);
+		expect(existsSync(dashboard)).toBe(true);
+		const auth = webapp.manifest.hermesDashboardAuth;
+		if (!auth) throw new Error("missing Hermes auth fixture");
+		auth.accessRevision++;
+		auth.clientId = `clawdi-hermes-${auth.deploymentId}-r${auth.accessRevision}`;
+		expect(apply(webapp)).toEqual(["--user restart clawdi-hermes-dashboard.service"]);
+		expect(readHermesConfigYaml(home).dashboard).toMatchObject({
+			oauth: { self_hosted: { client_id: auth.clientId } },
+		});
+		mkdirSync(dist, { recursive: true });
+		writeFileSync(join(dist, "index.html"), "previous build");
+		writeFileSync(join(dist, ".hermes-stale"), "");
+		expect(hermesWebappIssue(home)).toBe("bundle_stale");
+		expect(apply(webapp)).toEqual([]);
+		expect(existsSync(dashboard)).toBe(true);
+		expect(existsSync(buildLog)).toBe(false);
+		rmSync(join(dist, ".hermes-stale"));
+		expect(apply(webapp)).toEqual([
+			"--user stop clawdi-hermes-dashboard.service",
+			"--user restart hermes-gateway.service",
+		]);
+		expect(existsSync(dashboard)).toBe(false);
+		const config = readHermesConfigYaml(home);
+		expect(config.webapp).toEqual({
+			enabled: true,
+			host: "0.0.0.0",
+			port: 9119,
+			public_url: legacy.manifest.hermesDashboardAuth?.publicUrl,
+		});
+		expect(config.dashboard).not.toHaveProperty("public_url");
+		expect(apply(webapp)).toEqual([]);
+		expect(apply(legacy)).toEqual([
+			"--user restart hermes-gateway.service",
+			"--user start clawdi-hermes-dashboard.service",
+		]);
+		expect(readHermesConfigYaml(home)).toMatchObject({
+			webapp: { enabled: false },
+			dashboard: { public_url: legacy.manifest.hermesDashboardAuth?.publicUrl },
+		});
+		expect(apply(legacy)).toEqual([]);
+	}, 30000);
 
 	it("keeps systemd activation unchanged when watch inherits its generated PATH", () => {
 		const home = join(root, "home", "clawdi");

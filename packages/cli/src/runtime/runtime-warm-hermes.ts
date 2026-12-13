@@ -6,7 +6,7 @@ import { reconcilePendingRuntimeCliUpgrade } from "./cli-update";
 import { initializeAnonymousEgressSnapshot } from "./egress-snapshot";
 import { hermesManagedPython } from "./hermes-python";
 import { hermesWarmMarker } from "./hermes-warm-state";
-import { runtimeCommandPath } from "./manifest-install";
+import { prepareHermesWebapp, runtimeCommandPath } from "./manifest-install";
 import type { RuntimePaths } from "./paths";
 import { installAnonymousHermesGatewayService } from "./runtime-systemd-reconciliation";
 import { runtimeUserGid, runtimeUserUid, spawnRuntimeUserCommand } from "./runtime-user-command";
@@ -17,14 +17,9 @@ const COMPILE_TIMEOUT_MS = 600_000;
 const ANONYMOUS_DASHBOARD_UNIT = "clawdi-hermes-anonymous-dashboard.service";
 
 /**
- * Pool warm-up for a booted, unclaimed Hermes instance. Only tenant-independent
- * work runs: the official gateway unit is installed exactly as tenant convergence
- * would install it, and the Hermes application tree is byte-compiled so the first
- * gateway and dashboard start after a claim does not compile. The official
- * dashboard is then started on loopback and stopped, completing its first-use
- * local database and dependency work. No tenant manifest, credential or identity
- * is read. The instance-local egress CA is reused on tenant start; tenant OAuth
- * still requires a fresh dashboard process after claim.
+ * Before tenant adoption, install the official gateway unit, byte-compile
+ * Hermes and build the Webapp. Older installations warm the dashboard on
+ * loopback instead. Tenant OAuth is configured after claim.
  */
 export async function warmHostedHermesRuntime(
 	paths: RuntimePaths,
@@ -68,7 +63,8 @@ export async function warmHostedHermesRuntime(
 	// Byte-compilation is an optimization: upstream ships files that are not
 	// valid for every interpreter, so only a failure to run is an error.
 	if (compiled.error) throw new Error("Hermes byte-compilation did not run");
-	await warmAnonymousDashboard(paths, runtimeUser, gatewayUnit);
+	if (!prepareHermesWebapp(paths, identity))
+		await warmAnonymousDashboard(paths, runtimeUser, gatewayUnit);
 	warmAnonymousEgressSidecar(paths, identity);
 	writeRuntimePlatformFileAtomic(paths, hermesWarmMarker(paths), "warmed\n", { mode: 0o600 });
 }

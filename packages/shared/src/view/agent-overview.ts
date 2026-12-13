@@ -43,6 +43,6 @@ export function agentOverviewSummary(
 
 export function runtimeBrowserUiLabel(runtime?: string | null): string {
 	if (runtime === "openclaw") return "OpenClaw Control UI";
-	if (runtime === "hermes") return "Hermes Dashboard";
+	if (runtime === "hermes") return "Hermes Webapp";
 	return "Dashboard";
 }

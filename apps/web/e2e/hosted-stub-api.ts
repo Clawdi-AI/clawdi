@@ -291,8 +291,7 @@ export function mutationDeploymentReadFixture(
 						role: "control_ui",
 						url: runtimeUiUrl,
 						auth_mode: "oidc",
-						browser_session_url:
-							"https://api.example.test/v2/deployments/hdep_fixture/hermes-oidc/session",
+						browser_session_url: `${process.env.E2E_HOSTED_DEPLOY_API_URL ?? "https://api.example.test"}/v2/deployments/${encodeURIComponent(deployment.id)}/hermes-oidc/session`,
 						access_revision: 1,
 						browser_mode: "embedded_and_top_level",
 						serving_ready: true,

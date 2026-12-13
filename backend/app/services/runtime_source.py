@@ -624,15 +624,6 @@ def render_runtime_source(
             raise RuntimeSourceError("Hermes direct dashboard requires official authentication")
         if dashboard_auth.activation.enabled is not True:
             raise RuntimeSourceError("Hermes dashboard authentication must be explicitly enabled")
-        if runtime.get("services", {}).get("dashboard", {}).get("args") != [
-            "dashboard",
-            "--host",
-            "0.0.0.0",
-            "--port",
-            "9119",
-            "--no-open",
-        ]:
-            raise RuntimeSourceError("Hermes dashboard must bind directly to 0.0.0.0:9119")
     elif dashboard_auth is not None:
         raise RuntimeSourceError("Hermes dashboard auth is only valid for Hermes runtimes")
 
@@ -1149,6 +1140,18 @@ def _runtime(
     except ValidationError as exc:
         raise RuntimeSourceError(f"hosted runtime state for {name} is invalid") from exc
     runtime_name: HostedRuntimeName = "hermes" if name == "hermes" else "openclaw"
+    services = desired.services or {}
+    if runtime_name == "hermes":
+        dashboard = {"args": ["dashboard", "--host", "0.0.0.0", "--port", "9119", "--no-open"]}
+        if {
+            name: service.model_dump(exclude_unset=True) for name, service in services.items()
+        } not in (
+            {"dashboard": dashboard},
+            {"webapp": {"host": "0.0.0.0", "port": 9119}},
+        ):
+            raise RuntimeSourceError("Hermes must declare exactly one managed UI on 0.0.0.0:9119")
+    elif "webapp" in services:
+        raise RuntimeSourceError("Webapp is only valid for Hermes runtimes")
     return runtime_name, desired.model_dump(exclude_none=True, mode="json")
 
 

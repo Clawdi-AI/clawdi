@@ -127,9 +127,10 @@ for (const firstTimeViewport of [
 		await expect(agentInterfaceHint).toContainText(
 			"Need a provider that Clawdi Channels doesn't support?",
 		);
-		await expect(
-			agentInterfaceHint.getByRole("link", { name: "Hermes Dashboard" }),
-		).toHaveAttribute("href", `/agents/${missingProjectionEnvironmentId}/console`);
+		await expect(agentInterfaceHint.getByRole("link", { name: "Hermes Webapp" })).toHaveAttribute(
+			"href",
+			`/agents/${missingProjectionEnvironmentId}/console`,
+		);
 		await expect(agentInterfaceHint.locator('[data-slot="alert"]')).toHaveCount(0);
 		await expect(connectDialog.locator("[data-agent-link-warning]")).toHaveCount(0);
 		await expect(connectDialog.getByRole("status")).toContainText(

@@ -57,7 +57,11 @@ export default defineConfig({
 			// the mock can import `app.*` helpers.
 			command: `uv run python scripts/mock_deploy_api.py --host 127.0.0.1 --port ${deployApiPort}`,
 			cwd: "../../backend",
-			url: `${deployApiURL}/health`,
+			// HTTPS OIDC fixtures intercept the reserved test origin in Playwright.
+			url:
+				deployApiURL === "https://api.example.test"
+					? `http://127.0.0.1:${deployApiPort}/health`
+					: `${deployApiURL}/health`,
 			reuseExistingServer: Boolean(process.env.E2E_HOSTED_DEPLOY_API_URL),
 			timeout: 60_000,
 			env: { PYTHONPATH: "." },

@@ -76,7 +76,7 @@ test("preserves pre-cleanup Hermes revisions and managed digests for hosted dash
 		),
 	);
 	const dashboardArgs = ["dashboard", "--host", "0.0.0.0", "--port", "9119", "--no-open"];
-	const manifest = hostedRuntimeBundleV2ManifestSchema.parse({
+	const wire = {
 		...golden.manifest,
 		deploymentId: "hdep_dashboardtest",
 		runtime: "hermes",
@@ -104,7 +104,8 @@ test("preserves pre-cleanup Hermes revisions and managed digests for hosted dash
 				services: { dashboard: { args: dashboardArgs } },
 			},
 		},
-	});
+	};
+	const manifest = hostedRuntimeBundleV2ManifestSchema.parse(wire);
 	expect(manifest.runtimes.hermes.services.dashboard.args).toEqual(dashboardArgs);
 	const runtimeRevision = (desired: RuntimeManifest) =>
 		runtimeProgramRevisionForManifest(desired, "hermes", {}, null, null, false);
@@ -160,6 +161,24 @@ test("preserves pre-cleanup Hermes revisions and managed digests for hosted dash
 	]) {
 		expect(readSystemdEnvironment(paths, unit).CLAWDI_MANAGED_CONTENT_DIGEST).toBe(revision);
 	}
+	const listener = { host: "0.0.0.0", port: 9119 } as const;
+	const parse = (services: unknown) =>
+		hostedRuntimeBundleV2ManifestSchema.parse({
+			...wire,
+			runtimes: { hermes: { ...wire.runtimes.hermes, services } },
+		});
+	const webapp = parse({ webapp: listener });
+	expect(webapp.runtimes.hermes.services).toEqual({});
+	expect(webapp.runtimes.hermes.webapp).toEqual(listener);
+	expect(runtimeRevision(webapp)).not.toBe(revisions.gateway);
+	for (const services of [
+		{},
+		{ webapp: listener, ...wire.runtimes.hermes.services },
+		{ webapp: { ...listener, port: 9120 } },
+		{ webapp: { ...listener, host: "127.0.0.1" } },
+		{ webapp: { ...listener, args: [] } },
+	])
+		expect(() => parse(services)).toThrow();
 });
 
 test("reuses a runtime version until its executable revision changes", () => {

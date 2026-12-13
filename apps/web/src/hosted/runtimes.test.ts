@@ -84,37 +84,20 @@ describe("deploymentRuntime", () => {
 	});
 });
 
-describe("runtimeDashboardUrl", () => {
-	test.each([
-		["https://runtime.example", "https://runtime.example/chat"],
-		[
-			"https://runtime.example/?next=one%2Ftwo#section",
-			"https://runtime.example/chat?next=one%2Ftwo#section",
-		],
-		["https://runtime.example/settings/", "https://runtime.example/settings/"],
-		["https://runtime.example/chat?session=123", "https://runtime.example/chat?session=123"],
-		["https://proxy.example/app-9119/chat", "https://proxy.example/app-9119/chat"],
-		["https://proxy.example/app-9119", "https://proxy.example/app-9119/chat"],
-		["https://proxy.example/app-9119/", "https://proxy.example/app-9119/chat"],
-		[
-			"https://proxy.example/app-9119/settings?tab=model",
-			"https://proxy.example/app-9119/settings?tab=model",
-		],
-	])("defaults Hermes root to Chat without changing explicit targets: %s", (url, expected) => {
-		expect(runtimeDashboardUrl(url, "hermes")).toBe(expected);
-		expect(runtimeDashboardUrl(url, "openclaw")).toBe(url);
-	});
+test.each([
+	"https://runtime.example",
+	"https://proxy.example/app-9119/",
+	"https://runtime.example/chat?session=123",
+])("keeps the published Hermes Webapp target %s", (url) => {
+	expect(runtimeDashboardUrl(url, "hermes")).toBe(url);
 });
 
 describe("hermesOidcLoginUrl", () => {
 	test.each([
-		[
-			"https://runtime.example",
-			"https://runtime.example/auth/login?provider=self-hosted&next=%2Fchat",
-		],
+		["https://runtime.example", "https://runtime.example/auth/login?provider=self-hosted&next=%2F"],
 		[
 			"https://proxy.example/app-9119/",
-			"https://proxy.example/app-9119/auth/login?provider=self-hosted&next=%2Fapp-9119%2Fchat",
+			"https://proxy.example/app-9119/auth/login?provider=self-hosted&next=%2Fapp-9119%2F",
 		],
 		[
 			"https://proxy.example/app-9119/chat",

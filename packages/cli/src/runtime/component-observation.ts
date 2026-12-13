@@ -100,6 +100,15 @@ const services = {
 	"openclaw-ui": { scope: "user", unit: "openclaw-gateway.service" },
 } as const;
 
+export function hermesUiUnit(applied: RuntimeAppliedState | null): string {
+	// A withdrawn legacy dashboard also leaves just the gateway in the inventory.
+	return applied?.activated["hermes-gateway.service"] &&
+		!applied.activated[services["hermes-ui"].unit] &&
+		!applied.serviceWithdrawals?.some((entry) => entry.service === "dashboard")
+		? "hermes-gateway.service"
+		: services["hermes-ui"].unit;
+}
+
 function hasIncludes(value: unknown): boolean {
 	if (!value || typeof value !== "object") return false;
 	return Object.hasOwn(value, "$include") || Object.values(value).some(hasIncludes);
@@ -109,15 +118,18 @@ export function componentConfigurationRevision(
 	component: Component,
 	paths: RuntimePaths,
 	expectedUnit: string | undefined,
+	unitName: string = services[component].unit,
 ): string | null {
 	try {
 		const service = services[component];
-		const unit = readSystemdComponentFingerprint(paths, service.scope, service.unit);
+		const unit = readSystemdComponentFingerprint(paths, service.scope, unitName);
 		if (!unit || unit !== expectedUnit) return null;
 		let files: string[];
 		if (component === "files") files = [paths.fileBrowserConfig];
 		else if (component === "openclaw-ui")
 			files = [join(paths.userHome, ".openclaw", "openclaw.json")];
+		else if (unitName === "hermes-gateway.service")
+			files = [join(paths.userHome, ".hermes", "config.yaml")];
 		else {
 			const run = readRuntimeServiceRunConfig("hermes", "dashboard", paths);
 			if (run.status !== "ok") return null;
@@ -179,11 +191,15 @@ export function captureComponentActivations(
 	const result: Activation[] = [];
 	for (const component of Object.keys(services) as Component[]) {
 		const service = services[component];
+		const unitName =
+			component === "hermes-ui" && manifest.runtimes.hermes?.webapp && !activated[service.unit]
+				? "hermes-gateway.service"
+				: service.unit;
 		const accessRevision = revisions[component];
-		if (!accessRevision || !activated[service.unit]) continue;
-		const manager = readServiceState(service.scope, service.unit);
-		const config = componentConfigurationRevision(component, paths, activated[service.unit]);
-		const after = readServiceState(service.scope, service.unit);
+		if (!accessRevision || !activated[unitName]) continue;
+		const manager = readServiceState(service.scope, unitName);
+		const config = componentConfigurationRevision(component, paths, activated[unitName], unitName);
+		const after = readServiceState(service.scope, unitName);
 		if (
 			manager &&
 			after &&
@@ -217,13 +233,16 @@ export async function observeComponents(
 			let status: "ok" | "unknown" = "unknown";
 			try {
 				const service = services[activation.component];
-				const current = readServiceState(service.scope, service.unit);
+				const unitName =
+					activation.component === "hermes-ui" ? hermesUiUnit(applied) : service.unit;
+				const current = readServiceState(service.scope, unitName);
 				invocationId = current?.invocationId ?? invocationId;
 				const configurationMatches = (manager: ComponentServiceState) => {
 					const config = componentConfigurationRevision(
 						activation.component,
 						paths,
-						applied.activated[service.unit],
+						applied.activated[unitName],
+						unitName,
 					);
 					return (
 						config !== null &&
@@ -232,7 +251,7 @@ export async function observeComponents(
 					);
 				};
 				if (current && configurationMatches(current) && (await probe(activation.component))) {
-					const after = readServiceState(service.scope, service.unit);
+					const after = readServiceState(service.scope, unitName);
 					if (after?.invocationId === current.invocationId && configurationMatches(after))
 						status = "ok";
 				}

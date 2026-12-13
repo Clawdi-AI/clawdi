@@ -1034,20 +1034,28 @@ class PersistedHostedRuntimeSkills(_StrictHostedWireModel):
         return value
 
 
+class HostedHermesWebapp(_StrictHostedWireModel):
+    host: Literal["0.0.0.0"]
+    port: Literal[9119]
+
+
+HostedRuntimeService = HostedRuntimeRunSettings | HostedHermesWebapp
+
+
 class _HostedRuntimeDesiredStateBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: Literal[True]
     install: HostedRuntimeInstall
     run: HostedRuntimeRunSettings | None = None
-    services: dict[str, HostedRuntimeRunSettings] | None = None
+    services: dict[str, HostedRuntimeService] | None = None
 
     @field_validator("services")
     @classmethod
     def _validate_service_names(
         cls,
-        value: dict[str, HostedRuntimeRunSettings] | None,
-    ) -> dict[str, HostedRuntimeRunSettings] | None:
+        value: dict[str, HostedRuntimeService] | None,
+    ) -> dict[str, HostedRuntimeService] | None:
         if value is None:
             return None
         if any(
@@ -1055,6 +1063,11 @@ class _HostedRuntimeDesiredStateBase(BaseModel):
             for service in value
         ):
             raise ValueError("runtime service names must be canonical")
+        if any(
+            (name == "webapp") != isinstance(service, HostedHermesWebapp)
+            for name, service in value.items()
+        ):
+            raise ValueError("webapp requires the managed Hermes listener")
         return value
 
 
@@ -1099,7 +1112,9 @@ class HostedRuntimeUnmanagedDesiredState(_HostedRuntimeDesiredStateBase):
     def _validate_no_runtime_provider_inputs(self) -> "HostedRuntimeUnmanagedDesiredState":
         settings = [("run", self.run)]
         settings.extend(
-            (f"services.{name}", service) for name, service in (self.services or {}).items()
+            (f"services.{name}", service)
+            for name, service in (self.services or {}).items()
+            if isinstance(service, HostedRuntimeRunSettings)
         )
         for location, run_settings in settings:
             if run_settings is None:

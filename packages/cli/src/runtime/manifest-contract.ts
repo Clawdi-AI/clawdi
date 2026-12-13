@@ -16,7 +16,7 @@ import {
 	hostedSkillsDesiredStateSchema,
 } from "./manifest-resources";
 import { getRuntimePaths } from "./paths";
-import { type RuntimeRunSettings, runtimeNameSchema, runtimeServiceNameSchema } from "./run-config";
+import { type RuntimeRunSettings, runtimeNameSchema } from "./run-config";
 import { canonicalSecretRefName, canonicalSecretRefSchema } from "./secret-values";
 
 export type { EgressEnginePin } from "./egress-engine";
@@ -398,11 +398,19 @@ const hostedProviderIdsSchema = z
 		message: "provider_ids must not contain duplicates",
 	});
 
+const hermesWebappSchema = z.object({ host: z.literal("0.0.0.0"), port: z.literal(9119) }).strict();
+
 const hostedRuntimeEntryBaseShape = {
 	enabled: z.boolean(),
 	install: hostedRuntimeInstallSchema,
 	run: hostedGatewayRunSettingsSchema,
-	services: z.record(runtimeServiceNameSchema, hostedServiceRunSettingsSchema).default({}),
+	services: z
+		.object({
+			dashboard: hostedServiceRunSettingsSchema.optional(),
+			webapp: hermesWebappSchema.optional(),
+		})
+		.strict()
+		.default({}),
 };
 
 const hostedConfiguredRuntimeEntrySchema = z
@@ -747,6 +755,7 @@ interface RuntimeEntry {
 	install?: RuntimeInstall;
 	run?: RuntimeRunSettings;
 	services: Record<string, RuntimeRunSettings>;
+	webapp?: z.infer<typeof hermesWebappSchema>;
 	provider_ids?: string[];
 	primary_model?: { provider_id: string; model: string } | null;
 }
@@ -952,7 +961,10 @@ function validateHostedRuntimeManifest(
 				runtimePath("run", "args"),
 			);
 		}
-		if (!isHostedHermesDashboardArgs(manifest.runtimes.hermes?.services.dashboard?.args)) {
+		if (
+			!manifest.runtimes.hermes?.services.webapp &&
+			!isHostedHermesDashboardArgs(manifest.runtimes.hermes?.services.dashboard?.args)
+		) {
 			addIssue(
 				"hermes dashboard must bind directly to 0.0.0.0:9119",
 				runtimePath("services", "dashboard", "args"),
@@ -1038,10 +1050,10 @@ function validateHostedRuntimeManifest(
 			});
 		}
 		const serviceNames = Object.keys(runtime?.services ?? {});
-		if (serviceNames.length !== 1 || serviceNames[0] !== "dashboard") {
+		if (serviceNames.length !== 1) {
 			ctx.addIssue({
 				code: "custom",
-				message: "Hermes must declare only its official dashboard command",
+				message: "Hermes must declare exactly one dashboard or Webapp",
 				path: ["runtimes", "hermes", "services"],
 			});
 		}
@@ -1109,12 +1121,10 @@ export const hostedRuntimeBundleV2ManifestSchema =
 						args: officialInstallArgs(selectedRuntime, paths.userHome),
 					},
 					run: hostedRuntimeRunSettings(selectedRuntime, runtime.run),
-					services: Object.fromEntries(
-						Object.entries(runtime.services).map(([service, run]) => [
-							service,
-							copyHostedRuntimeRunSettings(run),
-						]),
-					),
+					services: runtime.services.dashboard
+						? { dashboard: copyHostedRuntimeRunSettings(runtime.services.dashboard) }
+						: {},
+					...(runtime.services.webapp ? { webapp: runtime.services.webapp } : {}),
 					...hostedRuntimeProviderBinding(runtime),
 				},
 			},

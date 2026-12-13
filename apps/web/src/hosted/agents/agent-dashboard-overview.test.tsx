@@ -24,7 +24,7 @@ test.each(["starting", "stopped", "failed", null, "running"] as const)(
 		const markup = renderOverview(
 			<AgentDashboardOverview agentId={deployment.agent_id} deployment={deployment} />,
 		);
-		expect(markup).toContain("Hermes Dashboard");
+		expect(markup).toContain("Hermes Webapp");
 		expect(markup).toContain("Chat on the web");
 		expect(markup).not.toContain("Start Chat");
 		expect(markup).not.toContain('role="status"');
@@ -97,7 +97,7 @@ test("a withdrawn dashboard is disabled with a short explanation while the agent
 	const markup = renderOverview(
 		<AgentDashboardOverview agentId={deployment.agent_id} deployment={deployment} />,
 	);
-	expect(markup).toContain("Hermes Dashboard is unavailable. Your agent keeps running.");
+	expect(markup).toContain("Hermes Webapp is unavailable. Your agent keeps running.");
 	expect(markup).toContain('disabled=""');
 	expect(markup).not.toContain("/console");
 	expect(markup).not.toContain("Failed");

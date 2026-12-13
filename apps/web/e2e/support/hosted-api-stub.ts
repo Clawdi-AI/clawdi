@@ -1088,6 +1088,15 @@ export async function stubHostedApi(page: Page, options: HostedApiStubOptions = 
 	// Deploy API (/me, /v2/*).
 	await page.route(`${DEPLOY_API}/**`, async (r) => {
 		const p = new URL(r.request().url()).pathname;
+		if (p.endsWith("/hermes-oidc/session") && r.request().method() === "POST") {
+			return r.fulfill({
+				status: 204,
+				headers: {
+					"access-control-allow-origin": new URL(page.url()).origin,
+					"access-control-allow-credentials": "true",
+				},
+			});
+		}
 		if (p === "/v1/me/notifications") {
 			return fulfillJson(r, { items: [], next_cursor: null });
 		}

@@ -186,7 +186,9 @@ export function runtimeProgramRevisionForManifest(
 						// Hermes builds platform adapters, MCP server connections and its
 						// timezone at startup, so those projections still restart it.
 						channels: hermesChannelProjection(manifest, desiredRuntime, hermesWhatsAppAuthDir),
-						gateway: null,
+						gateway: desiredRuntime?.webapp
+							? { webapp: desiredRuntime.webapp, auth: manifest.hermesDashboardAuth }
+							: null,
 						locale: manifest.locale ? managedLocaleBlock(manifest.locale) : null,
 						mcp: hostedMcpIntent(manifest),
 						provider: null,
