@@ -80,6 +80,10 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.33
+
+- Hosted Hermes can use the gateway Webapp in place of the deprecated Web Dashboard. Instances whose Hermes version or installation cannot serve the Webapp yet stay on the Dashboard.
+
 ### CLI 0.16.32
 
 - After upgrading, Hermes activity reporting rebuilds its cached state so the 0.16.31 filter takes effect immediately (previously a cached timestamp from a now-filtered row could hide the 7-day count).
