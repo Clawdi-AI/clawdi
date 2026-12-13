@@ -276,7 +276,8 @@ function initializeRuntimeConvergence(
 	paths: RuntimePaths,
 	opts: RuntimeConvergenceOptions,
 ): { context: RuntimeConvergenceContext; state: RuntimeConvergenceState } {
-	const { manifest } = load;
+	const manifest = { ...load.manifest, runtimes: { ...load.manifest.runtimes } };
+	if (manifest.runtimes.hermes?.webapp) manifest.runtimes.hermes = { ...manifest.runtimes.hermes };
 	if (
 		hasUnsupportedAgentPluginInstallations(manifest) &&
 		!opts.preparedHostedAgentPlugins &&

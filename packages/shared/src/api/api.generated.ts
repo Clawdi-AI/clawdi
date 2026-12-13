@@ -6441,6 +6441,19 @@ export interface components {
             trustedProxies: string[];
             activation: components["schemas"]["HostedHermesDashboardOidcActivation"];
         };
+        /** HostedHermesWebapp */
+        HostedHermesWebapp: {
+            /**
+             * Host
+             * @constant
+             */
+            host: "0.0.0.0";
+            /**
+             * Port
+             * @constant
+             */
+            port: 9119;
+        };
         /** HostedOpenClawGatewayActivation */
         HostedOpenClawGatewayActivation: {
             /**
@@ -6495,7 +6508,7 @@ export interface components {
             run?: components["schemas"]["HostedRuntimeRunSettings"] | null;
             /** Services */
             services?: {
-                [key: string]: components["schemas"]["HostedRuntimeRunSettings"];
+                [key: string]: components["schemas"]["HostedRuntimeRunSettings"] | components["schemas"]["HostedHermesWebapp"];
             } | null;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -7093,7 +7106,7 @@ export interface components {
             run?: components["schemas"]["HostedRuntimeRunSettings"] | null;
             /** Services */
             services?: {
-                [key: string]: components["schemas"]["HostedRuntimeRunSettings"];
+                [key: string]: components["schemas"]["HostedRuntimeRunSettings"] | components["schemas"]["HostedHermesWebapp"];
             } | null;
             /**
              * @description discriminator enum property added by openapi-typescript

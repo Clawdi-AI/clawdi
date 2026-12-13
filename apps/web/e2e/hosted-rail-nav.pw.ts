@@ -83,7 +83,7 @@ test("navigation timing preserves the outgoing iframe geometry", async ({
 			else
 				await page
 					.getByTestId("app-sidebar")
-					.getByRole("link", { name: "Hermes Dashboard", exact: true })
+					.getByRole("link", { name: "Hermes Webapp", exact: true })
 					.click();
 			await expect(page.locator("main iframe")).toBeVisible();
 			await page.evaluate(() => document.fonts.ready);
@@ -99,13 +99,13 @@ test("navigation timing preserves the outgoing iframe geometry", async ({
 	}
 	for (const [section, title] of [
 		["files", "Files"],
-		["console", "Hermes Dashboard"],
+		["console", "Hermes Webapp"],
 	] as const) {
 		if (section === "files") {
 			slow = false;
 			await page
 				.getByTestId("app-sidebar")
-				.getByRole("link", { name: "Hermes Dashboard", exact: true })
+				.getByRole("link", { name: "Hermes Webapp", exact: true })
 				.click();
 			await expect(page.locator("main iframe")).toBeVisible();
 		}
@@ -118,7 +118,7 @@ test("navigation timing preserves the outgoing iframe geometry", async ({
 			}),
 		);
 	}
-	const runtimeFrame = page.frameLocator('iframe[title="Hermes Dashboard"]');
+	const runtimeFrame = page.frameLocator('iframe[title="Hermes Webapp"]');
 	await runtimeFrame.getByRole("textbox", { name: "Message" }).fill("Unsaved runtime draft");
 	await runtimeFrame.locator("body").evaluate(() => history.pushState(null, "", "#retained"));
 	const documentsBeforeSettings = runtimeDocuments;
@@ -206,7 +206,7 @@ test("agent layout does not mount the runtime before its provider is loaded", as
 		expect(documents).toBe(0);
 		release();
 		await expect(
-			page.frameLocator('iframe[title="Hermes Dashboard"]').getByText("Runtime document"),
+			page.frameLocator('iframe[title="Hermes Webapp"]').getByText("Runtime document"),
 		).toBeVisible();
 		expect(documents).toBe(1);
 	} finally {

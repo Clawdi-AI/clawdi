@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
+	existsSync,
 	lstatSync,
 	mkdtempSync,
 	readFileSync,
@@ -15,7 +16,11 @@ import { fileURLToPath } from "node:url";
 import { runtimeContentSha256 } from "./applied-state";
 import { SYSTEM_CA_BUNDLE } from "./egress-env";
 import { hermesManagedPython } from "./hermes-python";
-import type { RuntimeInstall, RuntimeManifest } from "./manifest-contract";
+import {
+	HOSTED_HERMES_DASHBOARD_ARGS,
+	type RuntimeInstall,
+	type RuntimeManifest,
+} from "./manifest-contract";
 import type { RuntimePaths } from "./paths";
 import { preinstalledRuntimeVersion } from "./preinstalled-probes";
 import { isSupportedRuntimeName } from "./run-config";
@@ -91,6 +96,33 @@ export function runtimeInstallTimeoutMs(): number {
 	);
 	return DEFAULT_RUNTIME_INSTALL_TIMEOUT_MS;
 }
+export const HERMES_WEBAPP_FALLBACK =
+	"Hermes Webapp unavailable; using the legacy dashboard until hermes update";
+
+export function prepareHermesWebapp(
+	paths: RuntimePaths,
+	identity: { uid: number; gid: number },
+): boolean {
+	const home = paths.userHome;
+	const root = runtimeAppRoot("hermes", home);
+	const command = runtimeCommandPath("hermes", home);
+	if (!root || !command || !existsSync(join(root, "gateway", "webapp_listener.py"))) return false;
+	const dist = join(root, "apps", "desktop", "dist-webapp");
+	const ready = () =>
+		existsSync(join(dist, "index.html")) && !existsSync(join(dist, ".hermes-stale"));
+	if (ready()) return true;
+	const result = spawnRuntimeUserCommand(command, ["webapp", "--build-only"], home, home, {
+		runtimeUid: identity.uid,
+		runtimeGid: identity.gid,
+		timeoutMs: runtimeInstallTimeoutMs(),
+	});
+	if (result.status !== 0 || result.error || !ready()) {
+		const logPath = writeRuntimeInstallerLog(paths, "hermes-webapp", result);
+		throw new Error(`Hermes Webapp build failed; see ${logPath}`);
+	}
+	return true;
+}
+
 function hermesDashboardCapabilityError(
 	name: string,
 	runtime: RuntimeManifest["runtimes"][string],
@@ -369,6 +401,22 @@ export function observeRuntimeInstall(
 	}
 	const observation = runOfficialInstaller(name, runtime.install, paths, identity);
 	if (observation.error) return observation;
+	if (name === "hermes" && runtime.webapp) {
+		try {
+			if (prepareHermesWebapp(paths, identity)) return observation;
+		} catch (error) {
+			return {
+				...observation,
+				status: "install_failed" as const,
+				error: error instanceof Error ? error.message : "Hermes Webapp preparation failed",
+			};
+		}
+		// Only the convergence copy changes. Recheck the requested Webapp after an update.
+		delete runtime.webapp;
+		runtime.services = {
+			dashboard: { args: [...HOSTED_HERMES_DASHBOARD_ARGS], env: {}, prependPath: [] },
+		};
+	}
 	// The dashboard is optional: an incompatible one is withdrawn, never the gateway.
 	const dashboardError = hermesDashboardCapabilityError(name, runtime, paths);
 	return dashboardError

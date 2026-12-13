@@ -238,7 +238,7 @@ describe("agent routes", () => {
 		expect(agentSectionLabel("projects")).toBe("Projects");
 		expect(agentSectionLabel("memories")).toBe("Memories");
 		expect(agentSectionLabel("console")).toBe("Dashboard");
-		expect(agentSectionLabel("console", "hermes")).toBe("Hermes Dashboard");
+		expect(agentSectionLabel("console", "hermes")).toBe("Hermes Webapp");
 		expect(agentSectionLabel("console", "openclaw")).toBe("OpenClaw Control UI");
 		expect(agentSectionLabel("files")).toBe("Files");
 		expect(agentSectionLabel("channels")).toBe("Channels");
@@ -247,7 +247,7 @@ describe("agent routes", () => {
 		expect(agentSectionLabelFromSegment("project-access")).toBe("Projects");
 		expect(agentSectionLabelFromSegment("memories")).toBe("Memories");
 		expect(agentSectionLabelFromSegment("console")).toBe("Dashboard");
-		expect(agentSectionLabelFromSegment("console", "hermes")).toBe("Hermes Dashboard");
+		expect(agentSectionLabelFromSegment("console", "hermes")).toBe("Hermes Webapp");
 		expect(agentSectionLabelFromSegment("files")).toBe("Files");
 		expect(agentSectionLabelFromSegment("model-provider")).toBe("AI Providers");
 		expect(agentSectionLabelFromSegment("connectors")).toBe("Connectors");

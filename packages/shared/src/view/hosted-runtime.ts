@@ -8,7 +8,7 @@ const RUNTIME_META = {
 	},
 	hermes: {
 		label: "Hermes",
-		blurb: "Recommended for most people. Chat with and manage your agent in the Hermes Dashboard.",
+		blurb: "Recommended for most people. Chat with and manage your agent in the Hermes Webapp.",
 	},
 } as const satisfies Record<
 	HostedRuntime,

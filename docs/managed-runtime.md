@@ -275,7 +275,7 @@ flowchart TB
 
     subgraph Runtime["Official runtime programs"]
         HermesGateway[hermes gateway run]
-        HermesDashboard[hermes dashboard]
+        HermesDashboard[Legacy hermes dashboard]
         OpenClaw[openclaw gateway run]
     end
 
@@ -381,8 +381,7 @@ Clawdi therefore activates egress and proves tenant CA readability before a
 necessary gateway install, projects native authentication first, and publishes
 the OpenClaw drop-in after installation. Final activation processes system
 roles before user roles; this is not a dependency requiring the sync daemon to
-wait for the gateway. Hermes dashboard dependencies are built before a new
-gateway install. Files has its own readiness probe, and runtime-watch applies
+wait for the gateway. Hermes builds a missing Webapp bundle before gateway activation. Files has its own readiness probe, and runtime-watch applies
 are serialized by the convergence lock. Both system and user managers are
 reloaded when they report `NeedDaemonReload`, including edits predating the
 current filesystem snapshot. Reused HOME units remain guarded by their
@@ -581,13 +580,19 @@ apply runs only where the environment owns a live systemd
 files changed but apply was skipped, init/watch status reports
 `systemdApply.applied=false` instead of hiding the divergence.
 
-Hermes gateway and dashboard are separate official commands in this model. A
-deployment that needs both must use an official service installer for each
-runtime-owned unit. Until Hermes exposes an official dashboard service
-installer, the hosted default does not synthesize `hermes-dashboard.service`; an
-explicit compatibility unit, if required, must use a `clawdi-*` name. The
-Hermes dashboard binds directly to `0.0.0.0:9119` and uses Hermes' bundled
-Basic authentication provider.
+Hermes serves its Webapp from `hermes-gateway.service` at `0.0.0.0:9119`.
+The CLI runs `hermes webapp --build-only` in the warm pool and when the
+bundle is missing or marked stale. It sets `webapp.enabled`, `webapp.host`,
+`webapp.port` and `webapp.public_url`, clears `dashboard.public_url` and
+keeps `dashboard.oauth.self_hosted` and `dashboard.trusted_proxies` for
+[Webapp authentication](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/webapp-auth.md).
+The Webapp opens at the published root and includes a host terminal.
+
+The CLI stops and removes `clawdi-hermes-dashboard.service` before restarting
+the gateway once. Switching back disables the Webapp and restarts the gateway
+before starting the legacy dashboard. A Webapp access revision change also
+restarts the gateway. Older installations without the gateway listener keep
+the dashboard and report the need for `hermes update` in observation diagnostics.
 
 ### Incus Files Companion
 
@@ -945,7 +950,7 @@ Normalization maps hosted fields into the internal shape:
 | `runtimes.<name>.primary_model.{provider_id,model}` | Required only in configured mode and its provider must belong to `provider_ids`; absent in unmanaged mode |
 | Hosted filesystem defaults | Derived locally from Hosted `RuntimePaths`: HOME, workspace, persistence root, and installer home use `userHome`; Hosted rejects external path and cwd overrides. |
 | `providers.<id>` | Canonical Hosted provider projection: `kind` is exactly `openai-compatible`; normal entries also require `type` and `baseUrl`, while `provider_not_found` is the only reduced error entry |
-| `runtimes.<name>.services` | Empty for OpenClaw; exactly the fixed official `hermes dashboard` argv for Hermes. Hosted rejects every other runtime-owned process. |
+| `runtimes.<name>.services` | Empty for OpenClaw; Hermes accepts either `{"webapp":{"host":"0.0.0.0","port":9119}}` or `{"dashboard":{"args":["dashboard","--host","0.0.0.0","--port","9119","--no-open"]}}`. Hosted rejects every other runtime-owned process. |
 | `providers` | Required runtime-scoped AI provider projections whose keys exactly match selected `provider_ids`; `{}` in unmanaged mode |
 | `terminalTooling.codex` | Required typed Hosted terminal-tool projection with the selected model plus minimal Clawdi-managed endpoint/secret metadata; it has no provider model catalog and is independent of runtime providers |
 | `mcp.servers` | Required canonical map for generic named stdio or remote HTTP server declarations; invalid stored MCP state fails closed with `409` |
@@ -1769,7 +1774,7 @@ connection across the reveal, and reuse the device credential on reload. Clerk
 identity and persistence seams are synthetic; no live tenant is involved.
 
 Hermes direct exposure uses the official self-hosted OIDC provider at the fixed
-`0.0.0.0:9119` dashboard endpoint. The manifest carries the exact deployment
+`0.0.0.0:9119` UI endpoint. The manifest carries the exact deployment
 binding, access revision, issuer, public URL, and trusted proxy contract. The
 CLI reconciler removes any legacy `dashboard.basic_auth` configuration,
 disables `dashboard_auth/basic` and `dashboard_auth/nous`, and enables only
@@ -1843,7 +1848,7 @@ official source commit
 | Gateway bind, port, auth, and token | [`docs/cli/gateway.md`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/docs/cli/gateway.md), [`configuration-reference.md`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/docs/gateway/configuration-reference.md) | Use native `18789`, container-reachable `lan`, required token auth, and explicit public `allowedOrigins`. |
 | Browser handoff command | [`docs/cli/dashboard.md`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/docs/cli/dashboard.md), [`src/commands/dashboard.ts`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/src/commands/dashboard.ts) | `dashboard --json` is the official machine-readable integration surface. Against a running gateway it returns `browserUrl` plus its expiry without opening a browser. |
 | Owner bootstrap contract | [`control-ui-handoff.ts`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/src/commands/control-ui-handoff.ts), [`control-ui-contract.ts`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/src/gateway/control-ui-contract.ts), [`device-bootstrap-profile.ts`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/src/shared/device-bootstrap-profile.ts) | The fragment contains a single-use `bootstrapToken` and the closed `bootstrapProfile=owner` hint; the host-issued profile grants the browser owner credential through OpenClaw's native device flow. |
-| Gateway health surfaces | [`server-http-probes.ts`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/src/gateway/server-http-probes.ts), [`server-control-ui-root.ts`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/src/gateway/server-control-ui-root.ts), startup admission in [`2026.7.1-2`](https://github.com/openclaw/openclaw/blob/0790d9f593ad30c940ed93b5872a8cf6d6f3cf8c/src/gateway/server/ws-connection/message-handler.ts#L797) and [`2026.9.3`](https://github.com/openclaw/openclaw/blob/1391f7cd2d40ab5bbcf2f5f831d3a64f520e72d7/src/gateway/server/ws-connection/connect-admission.ts#L229), [`native status probe`](https://github.com/openclaw/openclaw/blob/0790d9f593ad30c940ed93b5872a8cf6d6f3cf8c/src/cli/daemon-cli/probe.ts#L83) | CLI apply completion proves required systemd units are active/enabled. The [observer](../packages/cli/src/runtime/observed.ts) checks serving readiness asynchronously, using the applied receipt to retain required services even when their unit files are missing. It requires HTTP 200 for the active OpenClaw gateway's native-configured Control UI root, plus either HTTP 200 with `ready: true` from loopback `/readyz`, or a successful local native handshake when aggregate readiness returns HTTP 503 with a valid `ready: false` and nonempty string `failing` list. The fallback runs `openclaw gateway status --json --timeout 3000` and requires `rpc.ok: true` with `rpc.url` matching that loopback gateway; operator scopes are not required. Native startup admission rejects ordinary clients before startup completes, and `gateway-draining` always vetoes readiness. Downstream channel failures alone therefore do not revoke a serving gateway and UI. Malformed responses, failed handshakes, or unavailable UI leave readiness unknown. The active Hermes dashboard must serve `/api/status` with `gateway_running: true`, `gateway_state: running`, and `auth_required` with provider `basic`. Readiness uses all observed units before diagnostic truncation and does not depend on the optional manifest cache. OpenClaw includes are resolved by its native `config get gateway --json` command. |
+| Gateway health surfaces | [`server-http-probes.ts`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/src/gateway/server-http-probes.ts), [`server-control-ui-root.ts`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/src/gateway/server-control-ui-root.ts), startup admission in [`2026.7.1-2`](https://github.com/openclaw/openclaw/blob/0790d9f593ad30c940ed93b5872a8cf6d6f3cf8c/src/gateway/server/ws-connection/message-handler.ts#L797) and [`2026.9.3`](https://github.com/openclaw/openclaw/blob/1391f7cd2d40ab5bbcf2f5f831d3a64f520e72d7/src/gateway/server/ws-connection/connect-admission.ts#L229), [`native status probe`](https://github.com/openclaw/openclaw/blob/0790d9f593ad30c940ed93b5872a8cf6d6f3cf8c/src/cli/daemon-cli/probe.ts#L83) | CLI apply completion proves required systemd units are active/enabled. The [observer](../packages/cli/src/runtime/observed.ts) checks serving readiness asynchronously, using the applied receipt to retain required services even when their unit files are missing. It requires HTTP 200 for the active OpenClaw gateway's native-configured Control UI root, plus either HTTP 200 with `ready: true` from loopback `/readyz`, or a successful local native handshake when aggregate readiness returns HTTP 503 with a valid `ready: false` and nonempty string `failing` list. The fallback runs `openclaw gateway status --json --timeout 3000` and requires `rpc.ok: true` with `rpc.url` matching that loopback gateway; operator scopes are not required. Native startup admission rejects ordinary clients before startup completes, and `gateway-draining` always vetoes readiness. Downstream channel failures alone therefore do not revoke a serving gateway and UI. Malformed responses, failed handshakes, or unavailable UI leave readiness unknown. The active Hermes UI must serve `/api/status` with `gateway_running: true`, `gateway_state: running`, and `auth_required` with provider `self-hosted`. Readiness uses all observed units before diagnostic truncation and does not depend on the optional manifest cache. OpenClaw includes are resolved by its native `config get gateway --json` command. |
 | Base path/prefix | [`docs/web/control-ui.md`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/docs/web/control-ui.md) | Configure official `gateway.controlUi.basePath`; rebind only the verified origin while preserving the official path and fragment. |
 | Service lifecycle | [`docs/cli/daemon.md`](https://github.com/openclaw/openclaw/blob/8f382a202ff1e15833394b481615dcdda99b04d7/docs/cli/daemon.md) | Use official gateway install/start/stop/restart/status lifecycle and keep Clawdi ownership limited to its hosted drop-in/env. |
 
@@ -2231,11 +2236,8 @@ neither runtime configuration, egress profiles, nor channel secret material.
 This ownership boundary is codified in
 [ADR-0002](adr/0002-runtime-image-is-a-stable-capability-envelope.md).
 
-Hermes has multiple long-running surfaces, but its dashboard has no official
-service installer. The gateway uses the official lifecycle that Hermes
-actually provides; the dashboard remains the existing
-`clawdi-hermes-dashboard` compatibility unit. Clawdi must not invent an
-official dashboard installer or claim the compatibility unit is upstream-owned.
+The official Hermes gateway hosts the Webapp. Only the legacy dashboard
+uses the separate `clawdi-hermes-dashboard` compatibility unit.
 
 Strict-v2 OpenClaw uses the official gateway directly on native port `18789`.
 Clawdi patches `gateway.port=18789`, `gateway.bind=lan`, and

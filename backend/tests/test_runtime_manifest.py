@@ -643,6 +643,25 @@ def _runtime_state_body(environment_id: str, **overrides) -> dict:
     return body
 
 
+def test_hermes_runtime_source_requires_one_exact_listener() -> None:
+    from app.services.runtime_source import RuntimeSourceError, _runtime
+
+    dashboard = _runtime_state("hermes")["hermes"]["services"]
+    webapp = {"webapp": {"host": "0.0.0.0", "port": 9119}}
+    for services in (dashboard, webapp):
+        assert _runtime(_runtime_state("hermes", services=services))[1]["services"] == services
+    for services in (
+        {},
+        {**dashboard, **webapp},
+        {"webapp": {**webapp["webapp"], "port": 9120}},
+        {"webapp": {**webapp["webapp"], "host": "localhost"}},
+        {"webapp": {**webapp["webapp"], "enabled": True}},
+        {"dashboard": {**dashboard["dashboard"], "env": {}}},
+    ):
+        with pytest.raises(RuntimeSourceError):
+            _runtime(_runtime_state("hermes", services=services))
+
+
 def test_hermes_oidc_client_binds_explicit_hosted_deployment() -> None:
     hosted_deployment_id = "hdep_K8fJ3pQm"
     system = {

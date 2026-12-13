@@ -740,12 +740,10 @@ test("a withdrawn dashboard is explained while the agent keeps running", async (
 	).toHaveText("Running");
 	const dashboard = main.getByRole("button", { name: "Chat on the web", exact: true });
 	await expect(dashboard).toBeDisabled();
-	await expect(dashboard).toContainText(
-		"Hermes Dashboard is unavailable. Your agent keeps running.",
-	);
+	await expect(dashboard).toContainText("Hermes Webapp is unavailable. Your agent keeps running.");
 
 	await page.goto(`/agents/${railHostedEnvironmentId}/console`);
-	await expect(main.getByText("Hermes Dashboard is unavailable", { exact: true })).toBeVisible();
+	await expect(main.getByText("Hermes Webapp is unavailable", { exact: true })).toBeVisible();
 	await expect(
 		main.getByText("Your agent keeps running. Chat with it through channels, or use Terminal.", {
 			exact: true,
@@ -760,7 +758,7 @@ test("a withdrawn dashboard is explained while the agent keeps running", async (
 		"href",
 		`/agents/${railHostedEnvironmentId}/terminal`,
 	);
-	await expect(page.locator("iframe")).toHaveCount(0);
+	await expect(main.locator("iframe")).toHaveCount(0);
 	expect(runtimeDocuments).toBe(0);
 	await page.screenshot({ path: testInfo.outputPath("runtime-ui-withdrawn.png") });
 });
@@ -967,7 +965,7 @@ test("hosted terminal opens a standalone fitted window", async ({ page, context 
 
 for (const runtime of ["hermes", "openclaw"] as const) {
 	test(`${runtime} overview entries preserve navigation and layout`, async ({ page, context }) => {
-		const label = runtime === "hermes" ? "Hermes Dashboard" : "OpenClaw Control UI";
+		const label = runtime === "hermes" ? "Hermes Webapp" : "OpenClaw Control UI";
 		const endpoint = "https://runtime.example/";
 		const deployment = {
 			...railHostedDeployment,
@@ -984,24 +982,15 @@ for (const runtime of ["hermes", "openclaw"] as const) {
 			agentResourceFixtures: true,
 			sessionsPage,
 			runtimeUiRedemptionRequests: credentialRequests,
-			runtimeUiRedemptionResponses: Array.from({ length: runtime === "openclaw" ? 6 : 1 }, () => ({
+			runtimeUiRedemptionResponses: Array.from({ length: runtime === "openclaw" ? 6 : 0 }, () => ({
 				status: 200,
 				body: {
 					runtime,
 					url: endpoint,
 					deployment_resource_version: `rv_${deployment.id}`,
-					...(runtime === "hermes"
-						? {
-								auth_mode: "oidc",
-								browser_session_url:
-									"https://api.example.test/v2/deployments/hdep_fixture/hermes-oidc/session",
-								access_revision: 1,
-							}
-						: {
-								auth_mode: "openclaw_token",
-								token: "test-token",
-								handoff_url: `${endpoint}#token=test-token`,
-							}),
+					auth_mode: "openclaw_token",
+					token: "test-token",
+					handoff_url: `${endpoint}#token=test-token`,
 				},
 			})),
 		});
@@ -1063,24 +1052,19 @@ for (const runtime of ["hermes", "openclaw"] as const) {
 		await page.getByRole("link", { name: "Chat on the web", exact: true }).click();
 		await expect(page).toHaveURL(`/agents/${railHostedEnvironmentId}/console`);
 		await expect(page.locator('[data-slot="breadcrumb-page"]').last()).toHaveText(label);
-		const target = runtime === "hermes" ? `${endpoint}chat` : `${endpoint}#token=test-token`;
+		const target =
+			runtime === "hermes"
+				? `${endpoint}auth/login?provider=self-hosted&next=%2F`
+				: `${endpoint}#token=test-token`;
 		await expect(page.locator(`iframe[title="${label}"]`)).toHaveAttribute("src", target);
-		if (runtime === "hermes") {
-			const frame = await page.locator('iframe[title="Hermes Dashboard"]').elementHandle();
-			if (!frame) throw new Error("Hermes Dashboard should already be mounted.");
-			await page.getByRole("button", { name: "Access Hermes Dashboard", exact: true }).click();
-			await expect(page.getByRole("dialog").getByText("admin", { exact: true })).toBeVisible();
-			expect(await frame.evaluate((element) => element.isConnected)).toBe(true);
-			await frame.dispose();
-		}
-		expect(credentialRequests).toHaveLength(runtime === "openclaw" ? 6 : 1);
+		expect(credentialRequests).toHaveLength(runtime === "openclaw" ? 6 : 0);
 		const popupPromise = context.waitForEvent("page");
 		await page
 			.getByRole("button", { name: `Open ${label} in new window`, exact: true })
 			.last()
 			.click();
 		const popup = await popupPromise;
-		await expect(popup).toHaveURL(target);
+		await expect(popup).toHaveURL(runtime === "hermes" ? endpoint : target);
 		await popup.close();
 	});
 }
@@ -1237,7 +1221,7 @@ test("env-keyed failed overview is action-free while Settings keeps management",
 	await expect(computeSettingsLink).toHaveAttribute("href", /\/settings/);
 	await expect(compute.locator("a a, a button, button a")).toHaveCount(0);
 	await expect(page.getByRole("link", { name: "Terminal", exact: true })).toBeVisible();
-	await expect(page.getByRole("link", { name: "Hermes Dashboard", exact: true })).toBeVisible();
+	await expect(page.getByRole("link", { name: "Hermes Webapp", exact: true })).toBeVisible();
 	await expect(page.getByRole("link", { name: "Sessions", exact: true })).toBeVisible();
 
 	expect(restartRequests).toEqual([]);

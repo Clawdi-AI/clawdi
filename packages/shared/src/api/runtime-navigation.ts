@@ -9,31 +9,23 @@ import { ApiClientError, ApiClientNetworkError } from "./read-transport";
 
 type HostedRuntime = RuntimeUiEndpointInfo["runtime"];
 
-/** Browser entry only; credential validation still uses the exact published endpoint. */
-export function runtimeDashboardUrl(url: string, runtime: HostedRuntime): string {
-	if (runtime !== "hermes") return url;
-	try {
-		const target = new URL(url);
-		const path = target.pathname.replace(/\/+$/, "");
-		// Hosted path-based proxy roots end in the Hermes dashboard port.
-		if (path !== "" && !path.endsWith("-9119")) return url;
-		target.pathname = `${path}/chat`;
-		return target.toString();
-	} catch {
-		return url;
-	}
+/** Both runtimes serve their UI at the published endpoint. */
+export function runtimeDashboardUrl(url: string, _runtime: HostedRuntime): string {
+	return url;
 }
 
 /** Start Hermes OIDC at its own login route so Hermes creates the PKCE/state cookies. */
 export function hermesOidcLoginUrl(url: string): string {
 	try {
-		const dashboard = new URL(runtimeDashboardUrl(url, "hermes"));
+		const dashboard = new URL(url);
 		const dashboardPath = dashboard.pathname.replace(/\/+$/, "");
-		if (!dashboardPath.endsWith("/chat")) return url;
-		dashboard.pathname = `${dashboardPath.slice(0, -"/chat".length)}/auth/login`;
+		const explicitChat = dashboardPath.endsWith("/chat");
+		const root = explicitChat ? dashboardPath.slice(0, -"/chat".length) : dashboardPath;
+		if (root && !root.endsWith("-9119")) return url;
+		dashboard.pathname = `${root}/auth/login`;
 		dashboard.search = new URLSearchParams({
 			provider: "self-hosted",
-			next: `${dashboardPath}`,
+			next: explicitChat ? dashboardPath : `${root}/`,
 		}).toString();
 		dashboard.hash = "";
 		return dashboard.toString();

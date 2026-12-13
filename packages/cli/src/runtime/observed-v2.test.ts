@@ -1290,9 +1290,10 @@ esac
 	});
 });
 
-test.each(["hermes", "openclaw"] as const)(
+test.each(["hermes", "webapp", "openclaw"] as const)(
 	"shares one identity-bound %s serving sample with component proof",
-	async (runtime) => {
+	async (modeName) => {
+		const runtime = modeName === "webapp" ? "hermes" : modeName;
 		const paths = healthyAppliedRuntimePaths([runtime]);
 		const originalBoot = readRuntimeBootStatus(paths).status;
 		if (!originalBoot) throw new Error("Expected boot fixture");
@@ -1302,7 +1303,11 @@ test.each(["hermes", "openclaw"] as const)(
 		process.env.CLAWDI_RUNTIME_GID = String(identity.gid);
 		const component = runtime === "hermes" ? "hermes-ui" : "openclaw-ui";
 		const unit =
-			runtime === "hermes" ? "clawdi-hermes-dashboard.service" : "openclaw-gateway.service";
+			modeName === "webapp"
+				? "hermes-gateway.service"
+				: runtime === "hermes"
+					? "clawdi-hermes-dashboard.service"
+					: "openclaw-gateway.service";
 		mkdirSync(paths.systemdUserRoot, { recursive: true });
 		writeFileSync(
 			join(paths.systemdUserRoot, unit),
@@ -1327,7 +1332,7 @@ test.each(["hermes", "openclaw"] as const)(
 			resetDesiredConfiguration();
 		};
 		resetConfiguration();
-		if (runtime === "hermes") {
+		if (modeName === "hermes") {
 			const runPath = runtimeRunConfigPath("hermes", paths, "dashboard");
 			mkdirSync(dirname(runPath), { recursive: true });
 			resetDesiredConfiguration = () =>
@@ -1384,7 +1389,7 @@ printf '\n'
 		if (!transportEvent) throw new Error("Expected watch event");
 		writeRuntimeWatchStatus(transportEvent, paths);
 		const manager = readComponentServiceState(paths, "user", unit);
-		const config = componentConfigurationRevision(component, paths, fingerprint);
+		const config = componentConfigurationRevision(component, paths, fingerprint, unit);
 		if (!manager || !config) throw new Error("Expected bound component fixture");
 		writeFileSync(
 			join(dirname(paths.appliedState), "component-activations.json"),
@@ -1465,7 +1470,7 @@ printf '\n'
 				"restart",
 				"native-config",
 				"unit-config",
-				...(runtime === "hermes" ? ["desired-config" as const] : []),
+				...(modeName === "hermes" ? ["desired-config" as const] : []),
 				"healthy",
 			] as const) {
 				resetConfiguration();

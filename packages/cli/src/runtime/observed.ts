@@ -24,6 +24,7 @@ import { type RuntimeCliBootstrapStatus, readRuntimeCliBootstrapStatus } from ".
 import {
 	type ComponentServiceState,
 	componentConfigurationRevision,
+	hermesUiUnit,
 	observeComponents,
 } from "./component-observation";
 import { egressSnapshotEnabled } from "./egress-snapshot";
@@ -36,6 +37,7 @@ import {
 import { readHostedAgentPluginsObservation } from "./hosted-agent-plugin-observation";
 import { installedOpenClawCommandPath } from "./hosted-openclaw-context";
 import { readHostedSkillsObservation } from "./hosted-skill-observation";
+import { HERMES_WEBAPP_FALLBACK } from "./manifest-install";
 import { providerHealthReasons } from "./manifest-providers";
 import { hostedRuntimeBundleV2Schema, loadCommittedRuntimeManifest } from "./manifest-source";
 import { openClawHotApplyEnabled } from "./openclaw-warm-gateway";
@@ -108,7 +110,8 @@ export async function readHostedRuntimeObserved(
 	const systemd = await profileRuntimeStepAsync("observation.systemd", () =>
 		readSystemdObserved(paths, appliedState, boot.status?.enabledRuntimes ?? [], servingSamples),
 	);
-	const providers = readProviderObserved(paths);
+	const committed = loadCommittedRuntimeManifest(paths);
+	const providers = readProviderObserved(paths, committed);
 	const appliedAuthority = appliedState
 		? {
 				etag: appliedState.etag,
@@ -177,7 +180,7 @@ export async function readHostedRuntimeObserved(
 						: servingSamples
 								.read(
 									component === "hermes-ui"
-										? "clawdi-hermes-dashboard.service"
+										? hermesUiUnit(appliedState)
 										: "openclaw-gateway.service",
 								)
 								.then((sample) => sample.componentReady),
@@ -204,8 +207,7 @@ export async function readHostedRuntimeObserved(
 				unit.error = sample.error ?? "Runtime service readiness is not established";
 			}
 			if (!sample.componentReady) {
-				const component =
-					unit.name === "clawdi-hermes-dashboard.service" ? "hermes-ui" : "openclaw-ui";
+				const component = unit.name === hermesUiUnit(appliedState) ? "hermes-ui" : "openclaw-ui";
 				const entry = observed.components?.entries.find(
 					(candidate) => candidate.component === component,
 				);
@@ -246,6 +248,12 @@ export async function readHostedRuntimeObserved(
 	}
 
 	if (boot.error) observed.error = boot.error;
+	else if (
+		"manifest" in committed &&
+		committed.manifest.runtimes.hermes?.webapp &&
+		appliedState?.activated["clawdi-hermes-dashboard.service"]
+	)
+		observed.error = HERMES_WEBAPP_FALLBACK;
 	const convergeError = runtimeConvergeError(watchStatus);
 	if (convergeError) observed.convergeError = convergeError;
 	return observed;
@@ -479,8 +487,10 @@ function observedCli(value: RuntimeCliBootstrapStatus | null): HostedRuntimeObse
 	};
 }
 
-function readProviderObserved(paths: RuntimePaths): HostedRuntimeObservedProviders | null {
-	const committed = loadCommittedRuntimeManifest(paths);
+function readProviderObserved(
+	paths: RuntimePaths,
+	committed: ReturnType<typeof loadCommittedRuntimeManifest>,
+): HostedRuntimeObservedProviders | null {
 	// Provider diagnostics also describe an incomplete candidate; only `applied`
 	// carries authority. Prefer the exact committed snapshot when it is available.
 	const candidate = hostedRuntimeBundleV2Schema.safeParse(readJsonRecord(paths.manifestLastGood));
@@ -539,7 +549,7 @@ function observationServingSamples(paths: RuntimePaths, applied: RuntimeAppliedS
 		try {
 			const manager = readComponentServiceState(paths, "user", unit);
 			if (!manager) return null;
-			const hermes = unit === "clawdi-hermes-dashboard.service";
+			const hermes = unit === hermesUiUnit(applied);
 			const nativeConfig = readFileSync(
 				join(paths.userHome, hermes ? ".hermes/config.yaml" : ".openclaw/openclaw.json"),
 				"utf8",
@@ -548,6 +558,7 @@ function observationServingSamples(paths: RuntimePaths, applied: RuntimeAppliedS
 				hermes ? "hermes-ui" : "openclaw-ui",
 				paths,
 				applied?.activated[unit],
+				unit,
 			);
 			return runtimeContentSha256([manager, nativeConfig, desiredConfig]);
 		} catch {
@@ -555,7 +566,7 @@ function observationServingSamples(paths: RuntimePaths, applied: RuntimeAppliedS
 		}
 	};
 	const read = async (unit: string): Promise<ServingSample> => {
-		if (unit !== "openclaw-gateway.service" && unit !== "clawdi-hermes-dashboard.service")
+		if (unit !== "openclaw-gateway.service" && unit !== hermesUiUnit(applied))
 			return { serviceReady: true, componentReady: true };
 		let pending = samples.get(unit);
 		if (!pending) {
@@ -820,7 +831,7 @@ export async function runtimeComponentIsReady(
 			return (await runtimeReadinessProbe("http://127.0.0.1:9120/health")).status === 200;
 		if (component === "hermes-ui") {
 			let ready = false;
-			await runtimeServiceIsReady("clawdi-hermes-dashboard.service", paths, {
+			await runtimeServiceIsReady(hermesUiUnit(readRuntimeAppliedState(paths)), paths, {
 				onComponentReady: (value) => {
 					ready = value;
 				},
@@ -869,7 +880,11 @@ export async function runtimeServiceIsReady(
 		) => void;
 	} = {},
 ): Promise<boolean> {
-	if (unit !== "openclaw-gateway.service" && unit !== "clawdi-hermes-dashboard.service")
+	if (
+		unit !== "openclaw-gateway.service" &&
+		unit !== "clawdi-hermes-dashboard.service" &&
+		unit !== "hermes-gateway.service"
+	)
 		return true;
 	try {
 		if (unit === "openclaw-gateway.service") {
@@ -940,7 +955,7 @@ export async function runtimeServiceIsReady(
 			uiUrl.pathname = `${basePath.replace(/\/+$/, "")}/`;
 			return (await runtimeReadinessProbe(uiUrl.href, true)).status === 200;
 		}
-		// The managed Hermes dashboard command binds the native port 9119.
+		// Both Hermes UI modes serve the same native endpoints on 9119.
 		const status = recordValue(await probeHermesStatus());
 		const expectedProvider = hermesUiExpectedAuthProvider(paths);
 		if (!expectedProvider || !hermesUiAuthenticationIsReady(status, expectedProvider)) {

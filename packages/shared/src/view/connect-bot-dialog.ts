@@ -2,7 +2,7 @@ export const connectBotDialogCopy = {
 	title: "Add channel",
 	unsupported: "Need a provider that Clawdi Channels doesn't support? ",
 	unsupportedInventory:
-		"Open the relevant agent's OpenClaw Control UI or Hermes Dashboard to configure it.",
+		"Open the relevant agent's OpenClaw Control UI or Hermes Webapp to configure it.",
 	telegramSetupPrefix: "Need a bot token? ",
 	discordSetupPrefix: "Need app credentials? ",
 	description: "Add a custom bot you manage to your inventory.",

@@ -627,6 +627,9 @@ export function applySystemdRuntimeUpdate(
 		runtimeUserSystemctl(paths, ["start", dashboard]);
 	}
 	if (egressSnapshotEnabled(paths) || openClawHotApplyEnabled()) activateSystemUnits();
+	// Rollback must release 9119 before starting the legacy dashboard.
+	const deferDashboard = startUserUnits.includes(dashboard) && restartUserUnits.includes(gateway);
+	if (deferDashboard) startUserUnits.splice(startUserUnits.indexOf(dashboard), 1);
 	if (startUserUnits.length > 0) {
 		if (
 			hermesWasWarmed(paths) &&
@@ -660,6 +663,7 @@ export function applySystemdRuntimeUpdate(
 		}
 		runtimeUserSystemctl(paths, ["restart", ...restartUserUnits]);
 	}
+	if (deferDashboard) runtimeUserSystemctl(paths, ["start", dashboard]);
 	if (
 		!activationChanged &&
 		system.present.every((unit) => {

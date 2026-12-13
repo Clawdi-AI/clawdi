@@ -63,6 +63,7 @@ import {
 	installRuntimeTestHooks,
 	installSuccessfulSystemctlFixture,
 	loadRemoteRuntimeManifest,
+	readHermesConfigYaml,
 	readSystemdEnvFile,
 	readSystemdSystemUnit,
 	root,
@@ -1074,6 +1075,85 @@ exit 64
 			restoreReadinessPort();
 		}
 	});
+
+	it("hands 9119 between the dashboard and gateway once per switch after Hermes gains Webapp support", () => {
+		const home = join(root, "home", "clawdi");
+		const state = join(root, "var", "lib", "clawdi");
+		const run = join(root, "run", "clawdi");
+		const logPath = join(root, "webapp-systemctl.log");
+		process.env.HOME = home;
+		process.env.CLAWDI_RUNTIME_MODE = "hosted";
+		process.env.CLAWDI_SERVICE_STATE_DIR = state;
+		process.env.CLAWDI_RUN_DIR = run;
+		installSuccessfulSystemctlFixture(join(run, "egress", "systemd", "ca.pem"), logPath);
+		const command = writeHermesVersionBinary(home, "0.20.1");
+		seedCurrentCliInstall(state, TEST_RUNNING_CLI_VERSION);
+		const paths = getRuntimePaths();
+		const legacy = hostedHermesDashboardCapabilityLoad(home);
+		legacy.applyContext = explicitTestApplyContext(legacy.manifest);
+		const webapp = structuredClone(legacy);
+		webapp.manifest.runtimes.hermes.services = {};
+		webapp.manifest.runtimes.hermes.webapp = { host: "0.0.0.0", port: 9119 };
+		const apply = (load: typeof legacy) => {
+			writeFileSync(logPath, "");
+			const before = readSystemdUnitSnapshot(paths);
+			const convergence = convergeRuntimeManifest(load, paths);
+			expect(convergence.installErrors).toEqual([]);
+			const activation = applySystemdRuntimeUpdate(
+				paths,
+				before,
+				readSystemdUnitSnapshot(paths),
+				{},
+			);
+			expect(activation.applied).toBe(true);
+			writeTestRuntimeAppliedState(paths, load, convergence, { activated: activation.activated });
+			return readFileSync(logPath, "utf8")
+				.split("\n")
+				.filter((line) => /^--user (start|stop|restart) .*hermes/.test(line));
+		};
+		apply(legacy);
+		expect(apply(webapp)).toEqual([]);
+		const dashboard = join(paths.systemdUserRoot, "clawdi-hermes-dashboard.service");
+		expect(existsSync(dashboard)).toBe(true);
+		const app = join(home, ".hermes", "hermes-agent");
+		mkdirSync(join(app, "gateway"), { recursive: true });
+		writeFileSync(join(app, "gateway", "webapp_listener.py"), "");
+		const dist = join(app, "apps", "desktop", "dist-webapp");
+		writeFileSync(
+			command,
+			readFileSync(command, "utf8").replace(
+				"set -euo pipefail",
+				`set -euo pipefail
+if [ "$*" = "webapp --build-only" ]; then
+  mkdir -p '${dist}'
+  touch '${dist}/index.html'
+fi`,
+			),
+		);
+		expect(apply(webapp)).toEqual([
+			"--user stop clawdi-hermes-dashboard.service",
+			"--user restart hermes-gateway.service",
+		]);
+		expect(existsSync(dashboard)).toBe(false);
+		const config = readHermesConfigYaml(home);
+		expect(config.webapp).toEqual({
+			enabled: true,
+			host: "0.0.0.0",
+			port: 9119,
+			public_url: legacy.manifest.hermesDashboardAuth?.publicUrl,
+		});
+		expect(config.dashboard).not.toHaveProperty("public_url");
+		expect(apply(webapp)).toEqual([]);
+		expect(apply(legacy)).toEqual([
+			"--user restart hermes-gateway.service",
+			"--user start clawdi-hermes-dashboard.service",
+		]);
+		expect(readHermesConfigYaml(home)).toMatchObject({
+			webapp: { enabled: false },
+			dashboard: { public_url: legacy.manifest.hermesDashboardAuth?.publicUrl },
+		});
+		expect(apply(legacy)).toEqual([]);
+	}, 30000);
 
 	it("keeps systemd activation unchanged when watch inherits its generated PATH", () => {
 		const home = join(root, "home", "clawdi");
