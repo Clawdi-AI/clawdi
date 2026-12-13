@@ -4,6 +4,10 @@ import { join } from "node:path";
 
 type SqliteValue = string | number | bigint | null | Uint8Array;
 
+// Hermes and OpenClaw keep writing their SQLite stores while the daemon reads them.
+// Python's sqlite3 waits briefly by default, while Node's node:sqlite returns SQLITE_BUSY immediately.
+const READONLY_BUSY_TIMEOUT_MS = 5_000;
+
 export interface SqliteStatement {
 	all(...params: SqliteValue[]): unknown[];
 	get(...params: SqliteValue[]): unknown;
@@ -92,6 +96,7 @@ export async function openReadonlySqlite(path: string): Promise<ReadonlySqliteDa
 	if (typeof (globalThis as { Bun?: unknown }).Bun !== "undefined") {
 		const { Database } = await import("bun:sqlite");
 		const db = new Database(path, { readonly: true });
+		db.exec(`PRAGMA busy_timeout = ${READONLY_BUSY_TIMEOUT_MS}`);
 		const statements: ReturnType<typeof db.prepare>[] = [];
 		return {
 			exec: (sql) => db.exec(sql),
@@ -115,6 +120,7 @@ export async function openReadonlySqlite(path: string): Promise<ReadonlySqliteDa
 	}
 	const { DatabaseSync } = await import("node:sqlite");
 	const db = new DatabaseSync(path, { readOnly: true });
+	db.exec(`PRAGMA busy_timeout = ${READONLY_BUSY_TIMEOUT_MS}`);
 	return {
 		exec: (sql) => db.exec(sql),
 		prepare: (sql) => {

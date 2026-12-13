@@ -60,4 +60,41 @@ describe("SQLite statement cleanup", () => {
 		}
 		expect(existsSync(directory)).toBe(false);
 	});
+
+	test("waits for an active writer before reading a SQLite store", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "clawdi-sqlite-lock-test-"));
+		const path = join(directory, "fixture.db");
+		let reader: Awaited<ReturnType<typeof openReadonlySqlite>> | undefined;
+		let writer: ReturnType<typeof Bun.spawn> | undefined;
+		try {
+			const seed = new Database(path, { create: true });
+			seed.exec("CREATE TABLE entries (value INTEGER); INSERT INTO entries VALUES (1)");
+			seed.close();
+			writer = Bun.spawn(
+				[
+					process.execPath,
+					"-e",
+					`import { Database } from "bun:sqlite";
+					const db = new Database(process.env.DB);
+					db.exec("BEGIN EXCLUSIVE; INSERT INTO entries VALUES (2)");
+					setTimeout(() => { db.exec("ROLLBACK"); db.close(); }, 100);`,
+				],
+				{ env: { DB: path }, stdout: "ignore", stderr: "ignore" },
+			);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+
+			reader = await openReadonlySqlite(path);
+			expect(reader.prepare("SELECT count(*) AS count FROM entries").get()).toEqual({ count: 1 });
+			await writer.exited;
+		} finally {
+			try {
+				writer?.kill();
+			} catch {
+				// The writer may have exited after releasing the lock.
+			}
+			reader?.close();
+			rmSync(directory, { recursive: true, force: true });
+		}
+		expect(existsSync(directory)).toBe(false);
+	});
 });
