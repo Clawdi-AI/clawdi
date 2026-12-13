@@ -1138,7 +1138,7 @@ fi`,
 		const systemEnv = join(root, "etc/hermes/.env");
 		writeFileSync(systemEnv, "# operator\nEXISTING=value");
 		expect(apply(legacy)).toEqual([]);
-		const defaults = "# operator\nEXISTING=value\nHERMES_WEB_BUILD_LIGHT=1\nMIMALLOC_ALLOW_THP=0\n";
+		const defaults = "# operator\nEXISTING=value\nHERMES_WEB_BUILD_LIGHT=1\n";
 		expect(readFileSync(systemEnv, "utf8")).toBe(defaults);
 		const original = statSync(systemEnv).ino;
 		expect(apply(legacy)).toEqual([]);

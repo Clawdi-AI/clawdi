@@ -73,8 +73,6 @@ export function hermesWebappIssue(paths: RuntimePaths) {
 }
 
 // Hermes apps/docs/content/en/user-guide/features/web-dashboard.md:1125 documents light mode (1 thread, 1 GiB heap).
-export const HERMES_BUILD_DEFAULTS = { HERMES_WEB_BUILD_LIGHT: "1", MIMALLOC_ALLOW_THP: "0" };
-
 export function configureHermesSystemEnv(paths: RuntimePaths, current?: string) {
 	const etc = dirname(paths.configurationRoot);
 	const directory = join(etc, "hermes");
@@ -86,7 +84,7 @@ export function configureHermesSystemEnv(paths: RuntimePaths, current?: string) 
 		throw new Error("Untrusted Hermes system environment");
 	const before = stat ? readFileSync(path, "utf8") : "";
 	let after = before;
-	const settings = { ...HERMES_BUILD_DEFAULTS, HERMES_WEBAPP_DIST: current };
+	const settings = { HERMES_WEB_BUILD_LIGHT: "1", HERMES_WEBAPP_DIST: current };
 	for (const [name, value] of Object.entries(settings)) {
 		if (value === undefined) continue;
 		const key = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=.*$`, "gm");

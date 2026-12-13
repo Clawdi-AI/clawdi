@@ -15,11 +15,7 @@ import { fileURLToPath } from "node:url";
 import { runtimeContentSha256 } from "./applied-state";
 import { SYSTEM_CA_BUNDLE } from "./egress-env";
 import { hermesManagedPython } from "./hermes-python";
-import {
-	configureHermesSystemEnv,
-	HERMES_BUILD_DEFAULTS,
-	prepareHermesWebapp,
-} from "./hermes-webapp";
+import { configureHermesSystemEnv, prepareHermesWebapp } from "./hermes-webapp";
 import {
 	HOSTED_HERMES_DASHBOARD_ARGS,
 	type RuntimeInstall,
@@ -191,9 +187,7 @@ function runtimeInstallerEnv(runtime: string, install: RuntimeInstall): NodeJS.P
 	// for 60 seconds so the installer's own retry opens a fresh connection.
 	env.GIT_HTTP_LOW_SPEED_LIMIT ??= "102400";
 	env.GIT_HTTP_LOW_SPEED_TIME ??= "60";
-	if (runtime === "hermes") {
-		for (const [key, value] of Object.entries(HERMES_BUILD_DEFAULTS)) env[key] ??= value;
-	}
+	if (runtime === "hermes") env.HERMES_WEB_BUILD_LIGHT ??= "1";
 	env.NPM_CONFIG_CAFILE = SYSTEM_CA_BUNDLE;
 	env.npm_config_cafile = SYSTEM_CA_BUNDLE;
 	return env;
