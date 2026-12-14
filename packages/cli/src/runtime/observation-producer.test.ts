@@ -120,7 +120,7 @@ function writeObservationHealth(paths: RuntimePaths, status: "ok" | "error"): vo
 async function observationSchedule(
 	initialStatus: "ok" | "error",
 	stopAtMs: number,
-	transitionToOk = false,
+	transitions: ("ok" | "error")[] = [],
 	terminalRejected = false,
 ): Promise<Array<{ at: number; status: "ok" | "error" | "unknown" }>> {
 	const paths = tempRuntimePaths();
@@ -143,13 +143,14 @@ async function observationSchedule(
 			}),
 		submit: async (_environmentId, event) => {
 			attempts.push({ at: clock, status: event.status });
+			const next = transitions[attempts.length - 1];
+			if (next) writeObservationHealth(paths, next);
 			return terminalRejected ? "terminal-rejected" : "accepted";
 		},
 		now: () => clock,
 		delay: async (ms) => {
 			await setImmediate();
 			clock += ms;
-			if (transitionToOk && attempts.length === 1) writeObservationHealth(paths, "ok");
 			if (clock >= stopAtMs) abort.abort();
 		},
 	});
@@ -196,7 +197,7 @@ describe("hosted runtime observation producer", () => {
 	);
 
 	test("keeps permanent rejections at the normal observation interval", async () => {
-		const attempts = await observationSchedule("ok", 181_000, false, true);
+		const attempts = await observationSchedule("ok", 181_000, [], true);
 		expect(attempts.map((attempt) => attempt.at)).toEqual([0, 60_000, 120_000, 180_000]);
 	});
 
@@ -608,18 +609,36 @@ describe("hosted runtime observation producer", () => {
 
 	test("reports an opted-in non-ok to ok transition within one second", async () => {
 		process.env.CLAWDI_RUNTIME_OPENCLAW_HOT_APPLY = "1";
-		expect(await observationSchedule("error", 2_000, true)).toEqual([
+		expect(await observationSchedule("error", 2_000, ["ok"])).toEqual([
 			{ at: 0, status: "error" },
 			{ at: 1_000, status: "ok" },
 		]);
 	});
 
 	test("existing runtimes retain five-second convergence observations", async () => {
-		expect(await observationSchedule("error", 6_000, true)).toEqual([
+		expect(await observationSchedule("error", 6_000, ["ok"])).toEqual([
 			{ at: 0, status: "error" },
 			{ at: 5_000, status: "ok" },
 		]);
 	});
+	test("a regression on the same apply resumes fast observations until recovery", async () => {
+		expect(await observationSchedule("ok", 126_000, ["error", "ok"])).toEqual([
+			{ at: 0, status: "ok" },
+			{ at: 60_000, status: "error" },
+			{ at: 65_000, status: "ok" },
+			{ at: 125_000, status: "ok" },
+		]);
+	});
+
+	test("a persistent regression gets only one ninety-second fast window", async () => {
+		const attempts = await observationSchedule("ok", 211_000, ["error"]);
+		expect(attempts.map(({ at }) => at)).toEqual([
+			0,
+			...Array.from({ length: 19 }, (_, index) => 60_000 + index * 5_000),
+			210_000,
+		]);
+	});
+
 	test("reports a successful converge without waiting for the steady cadence", async () => {
 		const paths = tempRuntimePaths();
 		writeApplyIdentityFile(paths, 1);
