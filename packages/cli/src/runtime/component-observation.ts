@@ -2,6 +2,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { components } from "@clawdi/shared/api";
 import JSON5 from "json5";
+import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import { log } from "../serve/log";
 import {
@@ -9,6 +10,7 @@ import {
 	readRuntimeAppliedState,
 	runtimeContentSha256,
 } from "./applied-state";
+import { recordValue } from "./manifest-shared";
 import type { RuntimeManifestLoad } from "./manifest-source";
 import type { RuntimePaths } from "./paths";
 import { readRuntimeServiceRunConfig, runtimeRunConfigPath } from "./run-config";
@@ -142,6 +144,17 @@ export function componentConfigurationRevision(
 				throw new Error("Component config unavailable");
 			return readFileSync(path, "utf8");
 		});
+		if (component === "hermes-ui" && unitName === "hermes-gateway.service") {
+			// Hermes also writes model and profile settings to this file while the UI is live.
+			const config = recordValue(parseYaml(contents[0] ?? ""));
+			const dashboard = recordValue(config?.dashboard);
+			if (!config || !dashboard) return null;
+			const { oauth, trusted_proxies, public_url } = dashboard;
+			return runtimeContentSha256([
+				unit,
+				{ webapp: config.webapp, dashboard: { oauth, trusted_proxies, public_url } },
+			]);
+		}
 		// Included native configuration has a separate mutation authority. Until its
 		// resolved dependency set is recorded, retain aggregate-only admission.
 		if (component === "openclaw-ui") {

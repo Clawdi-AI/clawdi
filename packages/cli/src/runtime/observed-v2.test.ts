@@ -1321,7 +1321,7 @@ test.each(["hermes", "webapp", "openclaw"] as const)(
 		);
 		const nativeConfig =
 			runtime === "hermes"
-				? "dashboard:\n  oauth:\n    self_hosted:\n      client_id: fixture\n"
+				? "webapp: {enabled: true, port: 9119}\ndashboard:\n  oauth:\n    self_hosted:\n      client_id: fixture\n  trusted_proxies: [127.0.0.1]\n"
 				: JSON.stringify({ gateway: { port: 18789, auth: { token: "fixture" } } });
 		mkdirSync(dirname(nativeConfigPath), { recursive: true });
 		let resetDesiredConfiguration = () => {};
@@ -1462,6 +1462,26 @@ printf '\n'
 			server.port,
 		);
 		try {
+			if (runtime === "hermes") {
+				const uiStatus = async (yaml: string) => {
+					writeFileSync(nativeConfigPath, yaml);
+					const observed = await readHostedRuntimeObserved(paths, { includeComponents: true });
+					return observed?.components?.entries[0]?.status;
+				};
+				const reordered = nativeConfig.replace(
+					"enabled: true, port: 9119",
+					"port: 9119, enabled: true",
+				);
+				expect(await uiStatus(`${reordered}  theme: dark\nmodel: other\n`)).toBe("ok");
+				for (const changed of [
+					nativeConfig.replace("9119", "9120"),
+					nativeConfig.replace("fixture", "another-client"),
+					nativeConfig.replace("127.0.0.1", "127.0.0.2"),
+					`${nativeConfig}  public_url: https://unexpected.example\n`,
+				]) {
+					expect(await uiStatus(changed)).toBe(modeName === "webapp" ? "unknown" : "ok");
+				}
+			}
 			for (const nextMode of [
 				"healthy",
 				"http-failure",
@@ -1480,7 +1500,10 @@ printf '\n'
 				releaseTimedOutRequest?.();
 				releaseTimedOutRequest = undefined;
 				expect(requests).toBe(1);
-				const expected = mode === "healthy" ? "ok" : "unknown";
+				const expected =
+					mode === "healthy" || (mode === "native-config" && modeName === "webapp")
+						? "ok"
+						: "unknown";
 				expect({ mode, status: observed?.status }).toEqual({ mode, status: expected });
 				expect(observed?.systemd?.units.find((entry) => entry.name === unit)?.status).toBe(
 					expected,

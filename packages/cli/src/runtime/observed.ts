@@ -554,15 +554,17 @@ function observationServingSamples(paths: RuntimePaths, applied: RuntimeAppliedS
 			const manager = readComponentServiceState(paths, "user", unit);
 			if (!manager) return null;
 			const hermes = unit === hermesUiUnit(applied);
-			const nativeConfig = readFileSync(
-				join(paths.userHome, hermes ? ".hermes/config.yaml" : ".openclaw/openclaw.json"),
-				"utf8",
-			);
 			const desiredConfig = componentConfigurationRevision(
 				hermes ? "hermes-ui" : "openclaw-ui",
 				paths,
 				applied?.activated[unit],
 				unit,
+			);
+			if (unit === "hermes-gateway.service")
+				return desiredConfig && runtimeContentSha256([manager, desiredConfig]);
+			const nativeConfig = readFileSync(
+				join(paths.userHome, hermes ? ".hermes/config.yaml" : ".openclaw/openclaw.json"),
+				"utf8",
 			);
 			return runtimeContentSha256([manager, nativeConfig, desiredConfig]);
 		} catch {
