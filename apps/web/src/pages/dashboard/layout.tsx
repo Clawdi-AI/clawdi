@@ -36,7 +36,8 @@ import { DashboardPageSkeleton } from "@/pages/dashboard/page";
 // external monitors) the main pane stops stretching into unreadable row
 // widths and overly-thin grids. shadcn's dashboard-01 reference omits this
 // cap because its demo environment is a standard viewport — productionising
-// it means adding one.
+// it means adding one. Live tool routes (runtime UI, Files, Terminal) embed
+// full app surfaces and fill the pane edge to edge instead.
 const CONTENT_MAX_WIDTH = "max-w-[96rem]";
 const IS_HOSTED_BUILD = import.meta.env.VITE_CLAWDI_HOSTED === "true";
 
@@ -179,7 +180,7 @@ function DashboardAccountLayout({ children }: { children: ReactNode }) {
 											isAgentLiveToolRoute
 												? "min-h-0 flex-1 overflow-hidden"
 												: "gap-4 pt-4 md:gap-5 md:pt-5",
-											CONTENT_MAX_WIDTH,
+											!isAgentLiveToolRoute && CONTENT_MAX_WIDTH,
 											!isAgentLiveToolRoute &&
 												(reserveChatwootClearance
 													? "pb-[calc(--spacing(20)+env(safe-area-inset-bottom))]"

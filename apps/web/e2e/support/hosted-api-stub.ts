@@ -63,6 +63,8 @@ export async function expectLiveToolFillsDashboard(page: Page, surface: Locator)
 			documentScrollHeight: document.documentElement.scrollHeight,
 		})),
 	]);
+	expect(Math.abs(surfaceBox.x - scrollBox.x)).toBeLessThanOrEqual(1);
+	expect(Math.abs(surfaceBox.width - scrollBox.width)).toBeLessThanOrEqual(1);
 	expect(Math.abs(surfaceBox.y - (headerBox.y + headerBox.height))).toBeLessThanOrEqual(1);
 	expect(
 		Math.abs(surfaceBox.y + surfaceBox.height - (scrollBox.y + scrollBox.height)),
