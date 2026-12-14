@@ -560,8 +560,7 @@ function observationServingSamples(paths: RuntimePaths, applied: RuntimeAppliedS
 				applied?.activated[unit],
 				unit,
 			);
-			if (unit === "hermes-gateway.service")
-				return desiredConfig && runtimeContentSha256([manager, desiredConfig]);
+			if (unit === "hermes-gateway.service") return runtimeContentSha256([manager, desiredConfig]);
 			const nativeConfig = readFileSync(
 				join(paths.userHome, hermes ? ".hermes/config.yaml" : ".openclaw/openclaw.json"),
 				"utf8",
