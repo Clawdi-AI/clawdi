@@ -972,7 +972,12 @@ export async function runtimeServiceIsReady(
 		}
 		const page = await runtimeReadinessProbe("http://127.0.0.1:9119/login");
 		const ready = /<!doctype html|<html[\s>]/i.test(page.body);
-		options.onComponentReady?.(ready);
+		// Only the Webapp shares the gateway's lifecycle. Channels can still be connecting.
+		const state = status?.gateway_state;
+		const shuttingDown =
+			unit === "hermes-gateway.service" &&
+			(state === "draining" || state === "stopping" || state === "stopped");
+		options.onComponentReady?.(ready && !shuttingDown);
 		if (!ready) options.onFailure?.("Hermes dashboard readiness: login HTML is not available");
 		const config = parseYaml(readFileSync(join(paths.userHome, ".hermes", "config.yaml"), "utf8"));
 		const requiredPlatforms = configuredHermesPlatforms(config);

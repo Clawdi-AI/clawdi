@@ -1415,6 +1415,9 @@ printf '\n'
 			}),
 		);
 		let requests = 0;
+		let gatewayState = "running";
+		let authRequired = true;
+		let loginPage = "<!doctype html><html></html>";
 		let releaseTimedOutRequest: (() => void) | undefined;
 		let mode:
 			| "healthy"
@@ -1431,7 +1434,7 @@ printf '\n'
 			port: 0,
 			async fetch(request) {
 				const path = new URL(request.url).pathname;
-				if (path === "/login" || path === "/") return new Response("<!doctype html><html></html>");
+				if (path === "/login" || path === "/") return new Response(loginPage);
 				if (path !== "/api/status" && path !== "/readyz")
 					return new Response(null, { status: 404 });
 				requests++;
@@ -1456,8 +1459,8 @@ printf '\n'
 					runtime === "hermes"
 						? {
 								gateway_running: true,
-								gateway_state: "running",
-								auth_required: true,
+								gateway_state: gatewayState,
+								auth_required: authRequired,
 								auth_providers: ["self-hosted"],
 							}
 						: { ready: true },
@@ -1485,6 +1488,38 @@ printf '\n'
 					expect(await uiStatus(nativeConfig)).toBe("ok");
 					expect(await uiStatus("webapp: [")).toBe("unknown");
 					expect(await uiStatus("webapp: {enabled: true}")).toBe("unknown");
+
+					gatewayState = "starting";
+					writeFileSync(nativeConfigPath, `${nativeConfig}telegram: {enabled: true}\n`);
+					writeFileSync(
+						join(paths.userHome, ".hermes/gateway_state.json"),
+						JSON.stringify({
+							gateway_state: gatewayState,
+							pid: 101,
+							platforms: { telegram: { state: "connecting" } },
+						}),
+					);
+					const starting = await readHostedRuntimeObserved(paths, {
+						includeComponents: true,
+						includeIntegrations: true,
+					});
+					expect(starting?.components?.entries[0]?.status).toBe("ok");
+					expect(starting?.systemd?.units.find((entry) => entry.name === unit)?.status).toBe(
+						"unknown",
+					);
+					expect(starting?.integrations?.entries[0]?.integration).toBe("telegram");
+					gatewayState = "running";
+					authRequired = false;
+					expect(await uiStatus(nativeConfig)).toBe("unknown");
+					authRequired = true;
+					loginPage = "unavailable";
+					expect(await uiStatus(nativeConfig)).toBe("unknown");
+					loginPage = "<html></html>";
+					for (const state of ["draining", "stopping", "stopped"]) {
+						gatewayState = state;
+						expect(await uiStatus(nativeConfig)).toBe("unknown");
+					}
+					gatewayState = "running";
 				}
 				const reordered = nativeConfig.replace(
 					"enabled: true, port: 9119",
