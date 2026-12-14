@@ -5,7 +5,7 @@ requires-python = ">=3.12"
 dependencies = [
     "anyio>=4.15.1",
     "fastapi>=0.166.0",
-    "uvicorn[standard]>=0.54.0",
+    "uvicorn[standard]>=0.56.0",
     "sqlalchemy[asyncio]>=2.1.10",
     "asyncpg==0.32.0",
     "alembic>=1.20.0",
