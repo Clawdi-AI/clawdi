@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { runtimeWatchEventForOutcome } from "../commands/runtime";
 import { runtimeStatus } from "../commands/runtime-doctor";
 import { getCliVersion } from "../lib/version";
+import { hostedHermesDashboardCapabilityLoad } from "../test-support/runtime-harness";
 import { routeRuntimeReadinessPort } from "../test-support/runtime-readiness-port";
 import {
 	readRuntimeAppliedState,
@@ -16,7 +17,10 @@ import {
 	writeRuntimeAppliedState,
 } from "./applied-state";
 import type { RuntimeApplyContext } from "./apply-identity";
-import { componentConfigurationRevision } from "./component-observation";
+import {
+	componentConfigurationRevision,
+	persistComponentActivations,
+} from "./component-observation";
 import { HostedRuntimeHeartbeatSession } from "./heartbeat-observation";
 import { HOSTED_RUNTIME_BUNDLE_V2_MEDIA_TYPE, loadRemoteRuntimeManifest } from "./manifest-source";
 import {
@@ -1321,7 +1325,7 @@ test.each(["hermes", "webapp", "openclaw"] as const)(
 		);
 		const nativeConfig =
 			runtime === "hermes"
-				? "dashboard:\n  oauth:\n    self_hosted:\n      client_id: fixture\n"
+				? "webapp: {enabled: true, port: 9119}\ndashboard:\n  oauth:\n    self_hosted:\n      client_id: fixture\n  trusted_proxies: [127.0.0.1]\n"
 				: JSON.stringify({ gateway: { port: 18789, auth: { token: "fixture" } } });
 		mkdirSync(dirname(nativeConfigPath), { recursive: true });
 		let resetDesiredConfiguration = () => {};
@@ -1389,7 +1393,11 @@ printf '\n'
 		if (!transportEvent) throw new Error("Expected watch event");
 		writeRuntimeWatchStatus(transportEvent, paths);
 		const manager = readComponentServiceState(paths, "user", unit);
-		const config = componentConfigurationRevision(component, paths, fingerprint, unit);
+		// Seed the whole-file Webapp revision persisted by CLI 0.16.35.
+		const config =
+			modeName === "webapp"
+				? runtimeContentSha256([fingerprint, nativeConfig])
+				: componentConfigurationRevision(component, paths, fingerprint, unit);
 		if (!manager || !config) throw new Error("Expected bound component fixture");
 		writeFileSync(
 			join(dirname(paths.appliedState), "component-activations.json"),
@@ -1462,6 +1470,36 @@ printf '\n'
 			server.port,
 		);
 		try {
+			if (runtime === "hermes") {
+				const uiStatus = async (yaml: string) => {
+					writeFileSync(nativeConfigPath, yaml);
+					const observed = await readHostedRuntimeObserved(paths, { includeComponents: true });
+					return observed?.components?.entries[0]?.status;
+				};
+				if (modeName === "webapp") {
+					expect(await uiStatus(nativeConfig)).toBe("unknown");
+					const load = hostedHermesDashboardCapabilityLoad(paths.userHome);
+					load.manifest.runtimes.hermes.services = {};
+					load.manifest.runtimes.hermes.webapp = { host: "0.0.0.0", port: 9119 };
+					persistComponentActivations(load, paths, () => manager);
+					expect(await uiStatus(nativeConfig)).toBe("ok");
+					expect(await uiStatus("webapp: [")).toBe("unknown");
+					expect(await uiStatus("webapp: {enabled: true}")).toBe("unknown");
+				}
+				const reordered = nativeConfig.replace(
+					"enabled: true, port: 9119",
+					"port: 9119, enabled: true",
+				);
+				expect(await uiStatus(`${reordered}  theme: dark\nmodel: other\n`)).toBe("ok");
+				for (const changed of [
+					nativeConfig.replace("9119", "9120"),
+					nativeConfig.replace("fixture", "another-client"),
+					nativeConfig.replace("127.0.0.1", "127.0.0.2"),
+					`${nativeConfig}  public_url: https://unexpected.example\n`,
+				]) {
+					expect(await uiStatus(changed)).toBe(modeName === "webapp" ? "unknown" : "ok");
+				}
+			}
 			for (const nextMode of [
 				"healthy",
 				"http-failure",
@@ -1480,7 +1518,10 @@ printf '\n'
 				releaseTimedOutRequest?.();
 				releaseTimedOutRequest = undefined;
 				expect(requests).toBe(1);
-				const expected = mode === "healthy" ? "ok" : "unknown";
+				const expected =
+					mode === "healthy" || (mode === "native-config" && modeName === "webapp")
+						? "ok"
+						: "unknown";
 				expect({ mode, status: observed?.status }).toEqual({ mode, status: expected });
 				expect(observed?.systemd?.units.find((entry) => entry.name === unit)?.status).toBe(
 					expected,
