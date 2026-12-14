@@ -885,6 +885,10 @@ test("hosted live-tool routes keep scrolling inside their viewport", async ({ pa
 		expect(Math.abs(liveBox.height - loadingBox.height)).toBeLessThanOrEqual(1);
 		await expectLiveToolFillsDashboard(page, liveSurface);
 
+		// Wider than the dashboard content cap: live tools still fill the pane.
+		await page.setViewportSize({ width: 2560, height: 1440 });
+		await expectLiveToolFillsDashboard(page, liveSurface);
+
 		await page.setViewportSize({ width: 390, height: 844 });
 		await expectLiveToolFillsDashboard(page, liveSurface);
 
