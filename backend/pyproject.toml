@@ -79,7 +79,7 @@ dev = [
     # Public annotations for the pinned asyncpg 0.32 runtime contract.
     "asyncpg-stubs==0.32.0",
     # Newer stubs require _typeshed.FloatInt, absent from basedpyright 1.40.2.
-    "types-pyyaml==6.0.12.20261113",
+    "types-pyyaml==6.0.12.20261206",
 ]
 
 [tool.basedpyright]
