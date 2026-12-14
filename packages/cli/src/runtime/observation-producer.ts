@@ -54,7 +54,7 @@ interface AttestedRuntimeObservationContext {
 interface ObservationSchedule {
 	nextAttemptAt: number;
 	consecutiveFailures: number;
-	convergenceWindowEnd: number | "closed" | null;
+	convergenceWindowEnd: number | null;
 	lastAttemptedAppliedReceipt: string | null;
 }
 
@@ -230,9 +230,10 @@ export async function runRuntimeObservationProducer(
 						let interval = OBSERVATION_INTERVAL_MS;
 						if (result.outcome === "accepted") {
 							if (result.status === "ok") {
-								schedule.convergenceWindowEnd = "closed";
+								// Only an accepted recovery resets the deadline for the next regression.
+								schedule.convergenceWindowEnd = null;
 								if (egressSnapshotEnabled(paths)) retireEgressSnapshot(paths);
-							} else if (schedule.convergenceWindowEnd !== "closed") {
+							} else {
 								schedule.convergenceWindowEnd ??= completedAt + CONVERGENCE_OBSERVATION_WINDOW_MS;
 								if (completedAt < schedule.convergenceWindowEnd) {
 									interval = Math.min(
