@@ -41,6 +41,7 @@ import { runtimeSystemdCommonEnvironment } from "../src/runtime/runtime-systemd-
 import {
 	applySystemdRuntimeUpdate,
 	readSystemdUnitSnapshot,
+	withoutStaleSystemdUnits,
 } from "../src/runtime/systemd-transaction";
 import { log } from "../src/serve/log";
 import { installHermesNativeFixture } from "../src/test-support/hermes-native-fixture";
@@ -164,6 +165,68 @@ describe("runtime watch poll delay", () => {
 });
 
 describe("runtime manifest datasource", () => {
+	it("watch defers a planned activation of a running Hermes gateway", async () => {
+		const gateway = "hermes-gateway.service";
+		const home = join(root, "home", "clawdi");
+		installSuccessfulSystemctlFixture();
+		const paths = seedRuntimeWatchLocaleBaseline(
+			home,
+			join(root, "var/lib/clawdi"),
+			join(root, "run/clawdi"),
+		);
+		const manager = join(root, "systemctl-success-state");
+		const receipt = readFileSync(paths.appliedState, "utf8");
+		setRuntimeApplyGeneration(2, CANONICAL_TEST_CONTEXT);
+		writeHermesVersionBinary(home, "0.19.1");
+		mkdirSync(paths.systemdUserRoot, { recursive: true });
+		writeFileSync(
+			join(paths.systemdUserRoot, gateway),
+			"[Service]\nExecStart=hermes gateway run\n",
+		);
+		seedFakeSystemdSnapshotProcesses(paths, manager, {
+			system: new Map(),
+			user: new Map([[gateway, "running"]]),
+		});
+		const pidPath = fakeSystemdStatePath(manager, "user", gateway, "pid");
+		const pid = readFileSync(pidPath, "utf8").trim();
+		const payload = hostedRuntimeWatchLocalePayload(home, 2);
+		const { primary_model: _primary, ...hermes } = hostedHermesRuntime();
+		payload.manifest = {
+			...payload.manifest,
+			runtime: "hermes",
+			providers: {},
+			system: hostedHermesSystemFixture(home),
+			runtimes: { hermes: { ...hermes, providerMode: "unmanaged", provider_ids: [] } },
+		};
+		const { restore } = mockFetch([
+			{
+				method: "GET",
+				path: "/v1/runtime/manifest",
+				response: () =>
+					hostedRuntimeBundleResponse(payload, { etag: testBundleEtag("deferred-gateway") }),
+			},
+		]);
+		const output = spyOn(console, "log").mockImplementation(() => {});
+		const exitCode = process.exitCode;
+		try {
+			await runtimeWatch({ once: true, json: true, notifications: false });
+			const event = JSON.parse(readFileSync(paths.runtimeWatchStatus, "utf8")).event;
+			expect(event).toMatchObject({
+				status: "error",
+				stage: "final",
+				error: expect.stringContaining("Hermes gateway activation deferred"),
+			});
+			expect(event).not.toHaveProperty("cliRollback");
+			expect(readFileSync(paths.appliedState, "utf8")).toBe(receipt);
+			expect(readFileSync(pidPath, "utf8").trim()).toBe(pid);
+			expect(existsSync(`/proc/${pid}`)).toBe(true);
+		} finally {
+			restore();
+			output.mockRestore();
+			process.exitCode = exitCode;
+		}
+	});
+
 	it("guard refusals stay applied and healthy without rollback or failure retries", async () => {
 		installSuccessfulSystemctlFixture();
 		const home = join(root, "home", "clawdi");
@@ -1115,21 +1178,32 @@ fi`,
 		const webapp = structuredClone(legacy);
 		webapp.manifest.runtimes.hermes.services = {};
 		webapp.manifest.runtimes.hermes.webapp = { host: "0.0.0.0", port: 9119 };
-		const apply = (load: typeof legacy) => {
+		const apply = (load: typeof legacy, expectDeferred = false) => {
 			writeFileSync(logPath, "");
 			const before = readSystemdUnitSnapshot(paths);
 			const convergence = convergeAndCommitTestRuntimeManifest(load, paths, {
 				systemdApply: {
+					transactionalFileRemoval: true,
 					activateEgressPrerequisite: () => ({
 						applied: true,
 						systemUnitsChanged: [],
 						userUnitsChanged: [],
 					}),
 					activate: (options) =>
-						applySystemdRuntimeUpdate(paths, before, readSystemdUnitSnapshot(paths), options),
+						applySystemdRuntimeUpdate(
+							paths,
+							before,
+							withoutStaleSystemdUnits(
+								readSystemdUnitSnapshot(paths),
+								options.staleSystemUnits,
+								options.staleUserUnits,
+							),
+							options,
+						),
 				},
 			});
-			expect(convergence.installErrors).toEqual([]);
+			if (expectDeferred) expect(convergence.deferredReason).toBe("systemd_reobservation_required");
+			else expect(convergence.installErrors).toEqual([]);
 			return readFileSync(logPath, "utf8")
 				.split("\n")
 				.filter((line) => /^--user (start|stop|restart) .*hermes/.test(line));
@@ -1209,9 +1283,21 @@ cp '${mirror}/'"\${3##*/}" "$2" || { echo -n 404; exit 22; }
 		);
 		upgrade("v1.0.2");
 		publish("current 102");
+		const inactiveForMaintenance = () =>
+			rmSync(
+				fakeSystemdStatePath(
+					join(root, "systemctl-success-state"),
+					"user",
+					"hermes-gateway.service",
+					"active",
+				),
+			);
+		expect(apply(webapp, true)).toEqual([]);
+		expect(existsSync(dashboard)).toBe(true);
+		inactiveForMaintenance();
 		expect(apply(webapp)).toEqual([
 			"--user stop clawdi-hermes-dashboard.service",
-			"--user restart hermes-gateway.service",
+			"--user start hermes-gateway.service",
 		]);
 		expect(existsSync(dashboard)).toBe(false);
 		const config = readHermesConfigYaml(home);
@@ -1269,9 +1355,10 @@ cp '${mirror}/'"\${3##*/}" "$2" || { echo -n 404; exit 22; }
 		expect(existsSync(join(dirname(dist), `v1.0.2-${arch}`))).toBe(false);
 		expect(existsSync(join(dirname(dist), `v1.0.3-${arch}`))).toBe(true);
 		expect(existsSync(buildLog)).toBe(false);
+		expect(apply(legacy, true)).toEqual([]);
+		inactiveForMaintenance();
 		expect(apply(legacy)).toEqual([
-			"--user restart hermes-gateway.service",
-			"--user start clawdi-hermes-dashboard.service",
+			"--user start clawdi-hermes-dashboard.service hermes-gateway.service",
 		]);
 		expect(readHermesConfigYaml(home)).toMatchObject({
 			webapp: { enabled: false },

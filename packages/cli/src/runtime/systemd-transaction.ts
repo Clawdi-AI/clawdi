@@ -324,6 +324,7 @@ export function applySystemdRuntimeUpdate(
 	before: SystemdUnitSnapshot,
 	after: SystemdUnitSnapshot,
 	opts: {
+		removeStaleFiles?: () => void;
 		recoverFailedUnits?: boolean;
 		/** First apply only, after anonymous egress identity and snapshot ACK. */
 		earlyFreshHermes?: boolean;
@@ -465,6 +466,7 @@ export function applySystemdRuntimeUpdate(
 		pendingSystemActivation.size > 0 ||
 		pendingUserActivation.size > 0;
 	if (!shouldApplySystemdRuntimeUpdate(paths)) {
+		opts.removeStaleFiles?.();
 		return {
 			applied: !activationChanged,
 			activated: {},
@@ -479,6 +481,29 @@ export function applySystemdRuntimeUpdate(
 		...system.removed,
 	]);
 	const userStates = readSystemdRuntimeUnits(paths, "user", [...user.present, ...user.removed]);
+	const gateway = "hermes-gateway.service";
+	const gatewayState = userStates.get(gateway)?.activeState;
+	if (
+		user.present.includes(gateway) &&
+		(pendingUserActivation.has(gateway) || opts.invalidatedUserUnits?.includes(gateway)) &&
+		gatewayState !== "inactive" &&
+		gatewayState !== "failed"
+	) {
+		// Supported Hermes releases include gateways whose SIGUSR1 enters a bounded
+		// shutdown. A manager state or idle snapshot cannot fence new cron work.
+		// Defer before touching peer services (including the current dashboard).
+		if (
+			opts.invalidatedUserUnits?.includes(gateway) &&
+			activationJournal[gateway] !== "awaiting-inactive"
+		) {
+			// Native repairs can invalidate once even when the unit fingerprint is unchanged.
+			recordSystemdActivationIntent(paths, { [gateway]: "awaiting-inactive" });
+		}
+		throw new SystemdReobservationRequiredError(
+			"Hermes gateway activation deferred until the service is inactive for maintenance",
+		);
+	}
+	opts.removeStaleFiles?.();
 	// Native updates and interrupted applies can predate the filesystem snapshot.
 	if (
 		reloadSystem.added.length > 0 ||
@@ -604,7 +629,6 @@ export function applySystemdRuntimeUpdate(
 		runtimeUserSystemctl(paths, ["reset-failed", ...resetFailedUserUnits]);
 	}
 	const dashboard = "clawdi-hermes-dashboard.service";
-	const gateway = "hermes-gateway.service";
 	const earlyDashboard =
 		opts.earlyFreshHermes &&
 		hermesWasWarmed(paths) &&
@@ -616,7 +640,12 @@ export function applySystemdRuntimeUpdate(
 	const activatingUserUnits = new Set([...startUserUnits, ...restartUserUnits]);
 	recordSystemdActivationIntent(
 		paths,
-		Object.fromEntries([...after.user].filter(([unit]) => activatingUserUnits.has(unit))),
+		Object.fromEntries(
+			[...after.user].filter(
+				([unit]) =>
+					activatingUserUnits.has(unit) && activationJournal[unit] !== "awaiting-inactive",
+			),
+		),
 	);
 	if (earlyDashboard) {
 		// Verified anonymous egress is already ready. Overlap the dashboard's
@@ -627,9 +656,7 @@ export function applySystemdRuntimeUpdate(
 		runtimeUserSystemctl(paths, ["start", dashboard]);
 	}
 	if (egressSnapshotEnabled(paths) || openClawHotApplyEnabled()) activateSystemUnits();
-	// Rollback must release 9119 before starting the legacy dashboard.
-	const deferDashboard = startUserUnits.includes(dashboard) && restartUserUnits.includes(gateway);
-	if (deferDashboard) startUserUnits.splice(startUserUnits.indexOf(dashboard), 1);
+
 	if (startUserUnits.length > 0) {
 		if (
 			hermesWasWarmed(paths) &&
@@ -663,7 +690,6 @@ export function applySystemdRuntimeUpdate(
 		}
 		runtimeUserSystemctl(paths, ["restart", ...restartUserUnits]);
 	}
-	if (deferDashboard) runtimeUserSystemctl(paths, ["start", dashboard]);
 	if (
 		!activationChanged &&
 		system.present.every((unit) => {

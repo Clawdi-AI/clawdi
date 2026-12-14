@@ -1650,6 +1650,7 @@ async function applyRuntimeDesiredState(
 				beginEgressPrerequisite: () => {
 					finishEarlyEgress = beginFirstApplyEgress(paths, previousSystemdUnits);
 				},
+				transactionalFileRemoval: true,
 				activateEgressPrerequisite: () => {
 					const warmEgress = adoptableWarmEgress(paths);
 					if (warmEgress) waitForEgressSnapshot(paths);
@@ -1685,7 +1686,12 @@ async function applyRuntimeDesiredState(
 						);
 					}
 				},
-				activate: ({ staleSystemUnits, staleUserUnits, invalidatedUserUnits }) => {
+				activate: ({
+					staleSystemUnits,
+					staleUserUnits,
+					invalidatedUserUnits,
+					removeStaleFiles,
+				}) => {
 					const warmEgress = adoptableWarmEgress(paths);
 					if (warmEgress) {
 						waitForEgressSnapshot(paths);
@@ -1718,6 +1724,7 @@ async function applyRuntimeDesiredState(
 								recoverFailedUnits: opts.recoverFailedSystemdUnits,
 								restartChangedUnits: load.source === "last-good-cache",
 								invalidatedUserUnits,
+								removeStaleFiles,
 								desiredIdentity: {
 									generation: load.manifest.generation,
 									sourceRevision: load.sourceRevision ?? null,
