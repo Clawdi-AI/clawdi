@@ -182,10 +182,12 @@ esac
 		expectReloadOnly(0);
 		expect(applySystemdRuntimeUpdate(paths, updated, updated, {}).applied).toBe(true);
 		expect(readFileSync(log, "utf8")).not.toMatch(/daemon-reload|\b(start|restart|stop)\b/);
-		// A real command change still activates the service.
+		// A real command change requires activation at a safe maintenance boundary.
 		writeFileSync(dropIn, `${readFileSync(dropIn, "utf8")}ExecStart=/bin/false\n`);
-		applySystemdRuntimeUpdate(paths, updated, readSystemdUnitSnapshot(paths), {});
-		expect(readFileSync(log, "utf8")).toContain("--user restart hermes-gateway.service");
+		expect(() =>
+			applySystemdRuntimeUpdate(paths, updated, readSystemdUnitSnapshot(paths), {}),
+		).toThrow(/Hermes gateway activation deferred/);
+		expect(readFileSync(log, "utf8")).not.toMatch(/\b(start|restart|stop|kill)\b/);
 	} finally {
 		for (const key of ["CLAWDI_SYSTEMD_APPLY", "CLAWDI_SYSTEMCTL_PATH", "CLAWDI_RUNTIME_USER"]) {
 			if (previous[key] === undefined) delete process.env[key];

@@ -64,11 +64,14 @@ type RuntimeSystemdApplyResult = {
 	userUnitsChanged: string[];
 };
 interface RuntimeSystemdApplySignal {
+	removeStaleFiles?: () => void;
 	staleSystemUnits: string[];
 	staleUserUnits: string[];
 	invalidatedUserUnits: string[];
 }
 export interface RuntimeSystemdApplyHooks {
+	/** Final activation removes retired files after checking the manager. */
+	transactionalFileRemoval?: boolean;
 	assertIdle?: () => void;
 	/** First apply may overlap the sidecar's startup with native config projection. */
 	beginEgressPrerequisite?: () => void;

@@ -1264,6 +1264,7 @@ function applyRuntimeEntryProjections(
 }
 
 interface RuntimeActivationPlan {
+	removeStaleFiles?: () => void;
 	systemdUnits: ReturnType<typeof writeRuntimeSystemdState>;
 	officialServicePlan: ReturnType<typeof planOfficialRuntimeServices>;
 	publishSystemdUnits: (
@@ -1317,8 +1318,17 @@ function prepareRuntimeActivation(
 	const systemdUnits = publishSystemdUnits(deferredUnitNames);
 	if (egressProjection.egressSystemdProgram) publishClaimedEgressSnapshot(paths);
 	state.staleSystemdFiles = systemdUnits.staleFiles;
-	const staleSystemdFileErrors = removeStaleRuntimeSystemdFiles(state.staleSystemdFiles);
-	if (staleSystemdFileErrors.length > 0) throw new Error(staleSystemdFileErrors.join("; "));
+	const removeStaleFiles = () => {
+		const errors = removeStaleRuntimeSystemdFiles(state.staleSystemdFiles);
+		if (errors.length > 0) throw new Error(errors.join("; "));
+	};
+	// Preserve the retiring units for the next snapshot if activation defers.
+	const transactionalRemoval =
+		opts.systemdApply?.transactionalFileRemoval &&
+		state.runtimeSystemdUserPrograms.some(
+			(program) => runtimeSystemdUserUnitName(program) === "hermes-gateway.service",
+		);
+	if (!transactionalRemoval) removeStaleFiles();
 	// Agent Plugin mutations must precede every native service installer.
 	const appliedAgentPluginTransaction = state.agentPluginTransaction;
 	if (appliedAgentPluginTransaction?.hasMutations) {
@@ -1345,6 +1355,7 @@ function prepareRuntimeActivation(
 		systemdUnits,
 		officialServicePlan,
 		publishSystemdUnits,
+		...(transactionalRemoval ? { removeStaleFiles } : {}),
 	};
 }
 
@@ -1387,6 +1398,7 @@ function activateRuntimeServices(
 	state.officialServiceCommandRevisions = officialServicePlan.serviceRevisions;
 	if (opts.systemdApply) {
 		const activation = opts.systemdApply.activate({
+			removeStaleFiles: activationPlan.removeStaleFiles,
 			staleSystemUnits: state.staleSystemdFiles.systemUnits,
 			staleUserUnits: state.staleSystemdFiles.userUnits,
 			invalidatedUserUnits: [
