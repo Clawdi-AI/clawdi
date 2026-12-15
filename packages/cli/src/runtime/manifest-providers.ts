@@ -288,17 +288,6 @@ export function providerHealthReasons(
 	) {
 		reasons.push("model_missing");
 	}
-	const apiMode = stringValue(provider.apiMode);
-	if (baseUrl && isOpenAiCompatibleMode(apiMode)) {
-		try {
-			const parsed = new URL(baseUrl);
-			if (!parsed.pathname || parsed.pathname === "/") {
-				reasons.push("base_url_path_missing");
-			}
-		} catch {
-			// Already reported as base_url_invalid above.
-		}
-	}
 	if (stringValue(provider.apiKeySecretRef) && secretAvailable === false) {
 		reasons.push("secret_missing");
 	}
@@ -315,7 +304,4 @@ function providerHasModels(provider: Record<string, unknown>): boolean {
 			return Boolean(entry && stringValue(entry.id));
 		})
 	);
-}
-function isOpenAiCompatibleMode(apiMode: string | null): boolean {
-	return apiMode === "openai_chat" || apiMode === "openai_responses";
 }

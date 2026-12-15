@@ -8,6 +8,7 @@ import {
 	nativeAiProvider,
 	nativeAiProviderRuntime,
 } from "@clawdi/shared";
+import { hostedCliManifestResponse, TEST_RUNNING_CLI_SPEC } from "../test-support/runtime-harness";
 import { createOpenClawHostedContext } from "./hosted-openclaw-context";
 import {
 	agentTargetProjectionInput,
@@ -18,10 +19,12 @@ import {
 } from "./hosted-provider-resolution";
 import type { RuntimeManifest } from "./manifest-contract";
 import { buildOpenClawHostedProviderPatch, providerHealthReasons } from "./manifest-providers";
+import { readHostedRuntimeObserved } from "./observed";
 import {
 	buildNativeOpenClawProviderPatch,
 	discoverNativeOpenClawProviderIds,
 } from "./openclaw-native-provider";
+import { getRuntimePaths } from "./paths";
 
 function bundle(
 	identity: string,
@@ -380,5 +383,43 @@ process.exit(${report.status});
 				true,
 			),
 		).toEqual([]);
+	});
+
+	test("reports a custom OpenAI chat provider with a root base URL as healthy", async () => {
+		const root = mkdtempSync(join(tmpdir(), "clawdi-root-provider-"));
+		try {
+			const { manifest } = hostedCliManifestResponse(root, TEST_RUNNING_CLI_SPEC);
+			const provider = {
+				kind: "openai-compatible",
+				type: "custom_openai_compatible",
+				configurationMode: "custom",
+				managed_by: "user",
+				apiKeySecretRef: "secret://provider.default.apiKey",
+				apiMode: "openai_chat",
+				baseUrl: "https://provider.test",
+				runtimeEnvName: "OPENAI_API_KEY",
+			};
+			const manifestLastGood = join(root, "manifest.last-good.json");
+			writeFileSync(
+				manifestLastGood,
+				JSON.stringify({
+					schemaVersion: "clawdi.hosted-runtime.bundle.v2",
+					sourceRevision: "a".repeat(64),
+					manifest: { ...manifest, providers: { default: provider } },
+					channelBindings: [],
+					secretValues: {},
+				}),
+			);
+			const managedSecretCacheFile = join(root, "secrets.json");
+			writeFileSync(managedSecretCacheFile, JSON.stringify({ [provider.apiKeySecretRef]: "test" }));
+			const observed = await readHostedRuntimeObserved({
+				...getRuntimePaths({ mode: "hosted" }),
+				manifestLastGood,
+				managedSecretCacheFile,
+			});
+			expect(observed?.providers?.default).toMatchObject({ status: "ok", reasons: [] });
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });
