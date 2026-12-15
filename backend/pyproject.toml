@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "anyio>=4.15.1",
-    "fastapi>=0.166.0",
+    "fastapi>=0.167.0",
     "uvicorn[standard]>=0.54.0",
     "sqlalchemy[asyncio]>=2.1.10",
     "asyncpg==0.32.0",
@@ -17,14 +17,14 @@ dependencies = [
     "httpcore==1.0.9",
     "httpx==0.29.0",
     "httpx2>=2.18.1,<3.0.0",
-    "idna>=3.21",
+    "idna>=3.22",
     "python-multipart>=0.0.20",
     "aiofiles>=24.1",
     "psycopg2-binary>=2.9.13",
     "pgvector>=0.5.1",
-    "openai>=3.66.0",
+    "openai>=3.67.0",
     "fastembed>=0.9.0",
-    "sentry-sdk==3.0.2",
+    "sentry-sdk==3.1.0",
     "websockets==17.4",
     "zstandard>=0.26.0",
     "pyyaml>=6.0",
@@ -35,7 +35,7 @@ dependencies = [
     # Official Streamable HTTP client lifecycle for Composio Tool Router.
     "mcp==2.3.0",
     "prometheus-client>=0.25.0",
-    "posthog==8.15.2",
+    "posthog==8.16.1",
     # Keep the runtime and generated typing distributions on their latest
     # common public patch. https://pypi.org/pypi/boto3/1.43.126/json
     "boto3==1.43.126",
@@ -65,7 +65,7 @@ dev = [
     # Directly exercised by the native-DNS executor-contention regression.
     "uvloop==0.24.0",
     "aiosqlite>=0.20",
-    "ruff>=0.17.0",
+    "ruff>=0.17.7",
     # Catch "import declared in code but not in deps" drift —
     # the same class of bug that let mem0/mem0ai stay
     # undeclared for months without CI noticing.
