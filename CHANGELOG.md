@@ -80,6 +80,10 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.37
+
+- Custom OpenAI-compatible providers whose base URL has no path, such as `https://api.deepseek.com`, no longer keep a hosted runtime from becoming ready.
+
 ### CLI 0.16.36
 
 - The hosted Hermes Webapp stays available during unrelated configuration changes and reconnects sooner after gateway restarts.
