@@ -80,6 +80,11 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.38
+
+- Removing a managed model catalog from a hosted Hermes agent no longer leaves its model selection pointing at the deleted provider.
+- Hosted Hermes agents report when the provider rejects the API key Clawdi delivered, so the agent page can suggest replacing the key or configuring the provider inside the agent.
+
 ### CLI 0.16.37
 
 - Custom OpenAI-compatible providers whose base URL has no path, such as `https://api.deepseek.com`, no longer keep a hosted runtime from becoming ready.
