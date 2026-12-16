@@ -326,6 +326,7 @@ def test_provider_conflicts_are_optional_canonical_and_fixed_vocabulary() -> Non
     entries = [
         {"runtime": "hermes", "providerId": "banban", "code": "native_credential_pool_conflict"},
         {"runtime": "openclaw", "providerId": "banban", "code": "native_provider_exists"},
+        {"runtime": "openclaw", "providerId": "deepseek", "code": "native_credential_rejected"},
     ]
     observed = RuntimeObservationEventV2.model_validate(
         {**payload, "providerConflicts": {"schemaVersion": 1, "entries": entries}}

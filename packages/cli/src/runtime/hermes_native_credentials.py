@@ -1,6 +1,8 @@
 """Reconcile owned API keys through Hermes' native credential-pool API.
 
 Audited against NousResearch/hermes-agent@966637323e6f90864e069dbc12755934c2c86387.
+Rejection status follows agent/credential_pool.py at
+NousResearch/hermes-agent@3158e0779add50282a6fa69e16e4eb2a26a9a623.
 The native writer locks auth.json and merges omitted siblings; removal requires
 explicit removed_ids. Config updates belong to the caller's transaction, with a
 credential-free write-ahead journal preserving strategy ownership across retries.
@@ -25,6 +27,17 @@ PROVIDER_ID = re.compile(r"^[a-z][a-z0-9-]{0,119}$")
 
 def owned(entry):
     return isinstance(entry, dict) and entry.get("id") == ENTRY_ID and entry.get("source") == SOURCE
+
+
+def rejected(entry):
+    # Hermes records a provider 401 on the row it sent (_mark_exhausted). A key
+    # that was never used has no status, and rotation clears it.
+    code = entry.get("last_error_code")
+    return (
+        entry.get("last_status") in ("exhausted", "dead")
+        and type(code) is int
+        and code == 401
+    )
 
 
 def strategy_value(strategies, provider):
@@ -221,10 +234,16 @@ def reconcile(payload):
                 write_journal(path, records)
         else:
             path.unlink(missing_ok=True)
+        rejected_ids = []
+        for provider in sorted(desired):
+            entry = owned_row(read_credential_pool(provider))
+            if entry is not None and rejected(entry):
+                rejected_ids.append(provider)
         return {
             "changed": changed or bool(updates),
             "strategyUpdates": updates,
             "selectedProvider": selected,
+            "rejectedProviderIds": rejected_ids,
         }
 
 

@@ -66,5 +66,16 @@ export function applyHermesNativeProviders(input: {
 			Object.keys(next).length > 0 ? next : undefined,
 		);
 	}
-	return { changed, providerIds: providers.map((provider) => provider.providerId) };
+	const rejected = new Set(auth.rejectedProviderIds);
+	return {
+		changed,
+		providerIds: providers.map((provider) => provider.providerId),
+		// Report the bound Clawdi provider ID, not Hermes' native provider key.
+		rejectedConnectionIds: connections
+			.filter(
+				(connection) =>
+					connection.auth.kind === "api-key" && rejected.has(connection.routing.hermes.provider),
+			)
+			.map((connection) => connection.id),
+	};
 }

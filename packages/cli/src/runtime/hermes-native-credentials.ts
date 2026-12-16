@@ -14,6 +14,8 @@ const resultSchema = z.object({
 		providerId,
 		z.object({ exists: z.boolean(), value: z.unknown().optional() }),
 	),
+	/** Bound providers whose owned key Hermes last marked as rejected with HTTP 401. */
+	rejectedProviderIds: z.array(providerId),
 });
 
 export interface HermesNativeCredentialsInput {
@@ -38,6 +40,7 @@ export function reconcileHermesNativeCredentials(input: HermesNativeCredentialsI
 			changed: false,
 			strategyUpdates: {},
 			selectedProvider: input.selectedProvider ?? null,
+			rejectedProviderIds: [],
 		};
 	}
 	const appRoot = runtimeAppRoot("hermes", input.home);
