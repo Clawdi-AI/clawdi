@@ -37,7 +37,7 @@
 		"builder-util-runtime": "9.7.0",
 		"class-variance-authority": "^0.7.1",
 		"cn": "^0.5.2",
-		"electron": "45.6.2",
+		"electron": "45.7.0",
 		"electron-builder": "26.18.0",
 		"lucide-react": "catalog:",
 		"react": "catalog:",
