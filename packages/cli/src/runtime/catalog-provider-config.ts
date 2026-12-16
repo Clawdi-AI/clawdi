@@ -158,17 +158,19 @@ function applyHermesProviderConfig(
 		const value = Object.hasOwn(patchModel, key) ? patchModel[key] : undefined;
 		reconcileHermesConfigValue(context, `model.${key}`, value === null ? undefined : value);
 	}
-	if (
-		!preserveModelSelection &&
-		!Object.hasOwn(patchModel, "provider") &&
-		deletedProviderIds.length > 0
-	) {
-		const currentProvider = getHermesResolvedConfigValue(context.context, "model.provider");
+	if (!Object.hasOwn(patchModel, "provider") && deletedProviderIds.length > 0) {
+		// Native credentials leave model selection to Hermes. Only an explicit
+		// custom selector for a removed catalog is unambiguously stale here.
+		const currentProvider = preserveModelSelection
+			? getHermesRawConfigValue(context, "model.provider")
+			: getHermesResolvedConfigValue(context.context, "model.provider");
 		if (currentProvider.exists && typeof currentProvider.value !== "string") {
 			throw new Error("Hermes config field model.provider must be a string");
 		}
 		const managedSelectors = new Set(
-			deletedProviderIds.flatMap((providerId) => [providerId, `custom:${providerId}`]),
+			deletedProviderIds.flatMap((providerId) =>
+				preserveModelSelection ? [`custom:${providerId}`] : [providerId, `custom:${providerId}`],
+			),
 		);
 		if (currentProvider.exists && managedSelectors.has(currentProvider.value as string)) {
 			reconcileHermesConfigValue(context, "model.provider", undefined);
