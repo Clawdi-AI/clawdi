@@ -673,6 +673,78 @@ test("provider conflict notice keeps the agent's own settings through the canoni
 	});
 });
 
+test("a rejected native Hermes key explains precedence and offers Configure inside agent", async ({
+	page,
+}, testInfo) => {
+	const providerId = "deepseek";
+	const deployment: DeploymentMutationFixture = {
+		...railHostedDeployment,
+		hermes_control_ui_url: "https://runtime.example/",
+		provider_conflicts: [
+			nativeProviderConflict("hermes", providerId, "native_credential_rejected"),
+		],
+		config_info: {
+			...railHostedDeployment.config_info,
+			ai_provider_auth_kind: "api_key",
+			runtime_configuration: {
+				providers: [{ provider_id: providerId, auth_kind: "secret_reference", models: [] }],
+				primary_model: null,
+				features: [],
+			},
+		},
+	};
+	const updateDeploymentRequests: Array<{
+		body: string;
+		idempotencyKey: string | null;
+		ifMatch: string | null;
+	}> = [];
+	await stubHostedApi(page, {
+		deployments: [deployment],
+		cloudAgents: [railHostedCloudAgent],
+		aiProviders: [
+			{
+				...userProvider(providerId, "DeepSeek", null),
+				type: "custom_openai_compatible",
+				configuration_mode: "native",
+				native_provider: "deepseek",
+				base_url: "https://api.deepseek.com/v1",
+				runtime_env_name: "DEEPSEEK_API_KEY",
+			},
+		],
+		updateDeploymentRequests,
+	});
+
+	await page.goto(`/agents/${railHostedEnvironmentId}/model-provider`);
+	const notice = page.locator(`[data-provider-conflict="${providerId}"]`);
+	await expect(notice).toContainText("DeepSeek rejected the key");
+	await expect(notice).toContainText(
+		"The provider rejected the key Clawdi gave Hermes the last time the agent used it.",
+	);
+	await expect(notice).toContainText("To keep using Clawdi, replace the key in AI providers.");
+	await expect(page.getByTestId("native-key-precedence")).toHaveText(
+		"Hermes tries this key before any DeepSeek key saved inside the agent. To use the agent's own key, choose Configure inside agent.",
+	);
+	for (const theme of ["light", "dark"] as const) {
+		await page
+			.locator("html")
+			.evaluate((element, dark) => element.classList.toggle("dark", dark), theme === "dark");
+		for (const width of [390, 1280]) {
+			await page.setViewportSize({ width, height: 900 });
+			await notice.scrollIntoViewIfNeeded();
+			await page.screenshot({
+				path: testInfo.outputPath(`native-key-rejected-${theme}-${width}.png`),
+				fullPage: true,
+			});
+		}
+	}
+	await notice.getByRole("button", { name: "Configure inside agent" }).click();
+	await expect.poll(() => updateDeploymentRequests.length).toBe(1);
+	expect(JSON.parse(updateDeploymentRequests[0]?.body ?? "{}")).toMatchObject({
+		ai_provider_auth_kind: "unmanaged",
+		provider_ids: [],
+	});
+});
+
 test("switching to an agent-owned provider explains that the model is chosen in the agent", async ({
 	page,
 }) => {

@@ -324,6 +324,21 @@ For the selected native provider, obsolete `model.base_url`, auth and protocol
 overrides are removed through the config transaction; `model.provider` and
 `model.default` are preserved. Connection overrides for other providers remain.
 
+Because the owned entry is tried first, a bound Hermes API key takes precedence
+over keys saved inside the agent; the agent settings page says so and points to
+"Configure inside agent" to hand the provider back. Each reconcile reads the
+owned entry back through `read_credential_pool`. When Hermes recorded a provider
+rejection on it (`last_status` `exhausted` or `dead` with integer
+`last_error_code` 401, set by `_mark_exhausted` in
+[`agent/credential_pool.py`](https://github.com/NousResearch/hermes-agent/blob/3158e0779add50282a6fa69e16e4eb2a26a9a623/agent/credential_pool.py)),
+the applied state and runtime observation report a provider conflict with code
+`native_credential_rejected` and the bound provider ID. The apply still succeeds
+and nothing is unbound. A never-used key, other pool entries, and other status
+codes are not reported. Rotation clears the status (`status_cleared_ids`), and
+unbinding removes the entry, so the warning disappears on the next reconcile.
+Readers must accept the code before a CLI that emits it is released: Hosted,
+then Cloud, then CLI.
+
 These native contracts are audited against OpenClaw
 [`53ff0867`](https://github.com/openclaw/openclaw/tree/53ff0867149e1fd753cbfc9f67f79a28e6318f58/extensions)
 and Hermes

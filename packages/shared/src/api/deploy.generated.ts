@@ -2957,7 +2957,7 @@ export interface components {
             compute_slot_occupancy: components["schemas"]["V2HostedComputeSlotOccupancy"] | null;
             /**
              * Provider Conflicts
-             * @description Clawdi AI providers the current runtime did not apply because its native Hermes/OpenClaw configuration already owns them. Populated only while the deployment serves with a current-generation advisory Degraded condition (reason ProviderConflict or RuntimeUiUnavailable).
+             * @description Native provider conflicts and rejected credentials. Populated only while the deployment serves with a current-generation advisory Degraded condition (reason ProviderConflict or RuntimeUiUnavailable).
              */
             provider_conflicts?: components["schemas"]["V2HostedProviderConflict"][];
             /**
@@ -3001,7 +3001,7 @@ export interface components {
         };
         /**
          * V2HostedProviderConflict
-         * @description A Clawdi AI provider the runtime skipped to keep its native configuration.
+         * @description A native configuration conflict or rejected provider credential.
          */
         V2HostedProviderConflict: {
             /**
@@ -3015,7 +3015,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "native_provider_exists" | "native_credential_pool_conflict";
+            code: "native_provider_exists" | "native_credential_pool_conflict" | "native_credential_rejected";
         };
         /** V2HostedUsageAgentBreakdown */
         V2HostedUsageAgentBreakdown: {

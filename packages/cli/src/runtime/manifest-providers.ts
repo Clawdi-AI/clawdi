@@ -48,6 +48,8 @@ export {
 interface HostedAiProviderProjectionResult extends CatalogProviderConfigurationResult {
 	nativeCredentialsChanged?: boolean;
 	nativeCredentialProviderIds?: string[];
+	/** Bound native connections whose key Hermes rejected; reported, never an apply failure. */
+	nativeCredentialRejectedIds?: string[];
 }
 
 export function applyHostedAiProviderProjection(
@@ -135,6 +137,7 @@ export function applyHostedAiProviderProjection(
 			...projection,
 			nativeCredentialsChanged: auth.changed || connectionChanged,
 			nativeCredentialProviderIds: auth.providerIds,
+			nativeCredentialRejectedIds: auth.rejectedConnectionIds,
 		};
 	}
 	if (name !== "openclaw") return { path: null, revision: null, providerIds: [] };

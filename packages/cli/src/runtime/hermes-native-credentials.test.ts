@@ -49,7 +49,7 @@ def write_credential_pool(provider_id, entries, *, removed_ids=()${legacyWriter 
     for entry in entries:
         old = prior.get(entry["id"], {})
         if old.get("last_status") == "exhausted" and ${legacyWriter ? 'old.get("access_token") == entry.get("access_token")' : 'entry["id"] not in status_cleared_ids'}:
-            entry = {**entry, "last_status": old["last_status"]}
+            entry = {**entry, "last_status": old["last_status"], "last_error_code": old.get("last_error_code")}
         prior[entry["id"]] = entry
     pool[provider_id] = list(prior.values())
     path.write_text(json.dumps(pool))
@@ -149,10 +149,12 @@ test.each([false, true])(
 		const f = fixture(legacyWriter);
 		const initial = f.run([credential], { anthropic: "random" });
 		expect(initial.status).toBe(0);
+		// A never-used key has no status and is not reported; the user's exhausted row is not ours.
 		expect(JSON.parse(initial.stdout)).toEqual({
 			changed: true,
 			selectedProvider: null,
 			strategyUpdates: { anthropic: { exists: true, value: "fill_first" } },
+			rejectedProviderIds: [],
 		});
 		const connected = f.pool();
 		expect(connected.anthropic.find((row: { id: string }) => row.id === "personal")).toEqual(
@@ -163,16 +165,27 @@ test.each([false, true])(
 		);
 		expect(own.priority).toBeLessThan(f.userEntry.priority);
 		own.last_status = "exhausted";
+		own.last_error_code = 429;
+		writeFileSync(f.auth, JSON.stringify(connected));
+		const throttled = f.run([credential], { anthropic: "fill_first" });
+		expect(JSON.parse(throttled.stdout).rejectedProviderIds).toEqual([]);
+		// Installed Hermes shape after a provider 401 on the owned row.
+		own.last_error_code = 401;
 		writeFileSync(f.auth, JSON.stringify(connected));
 		const repeat = f.run([credential], { anthropic: "fill_first" });
 		expect(repeat.status).toBe(0);
-		expect(JSON.parse(repeat.stdout).changed).toBe(false);
+		expect(JSON.parse(repeat.stdout)).toMatchObject({
+			changed: false,
+			rejectedProviderIds: ["anthropic"],
+		});
+		expect(repeat.stdout).not.toContain(credential.apiKey);
 		expect(
 			f.pool().anthropic.find((row: { id: string }) => row.id === "clawdi-native-api-key")
 				.last_status,
 		).toBe("exhausted");
 		const rotated = f.run([{ ...credential, apiKey: "rotated-key" }], { anthropic: "fill_first" });
 		expect(rotated.status).toBe(0);
+		expect(JSON.parse(rotated.stdout).rejectedProviderIds).toEqual([]);
 		const pool = f.pool();
 		expect(
 			pool.anthropic.find((row: { id: string }) => row.id === "clawdi-native-api-key"),
@@ -280,4 +293,48 @@ test("conflicting or malformed native rows are preserved without adoption", () =
 	expect(f.run([credential], {}).status).toBe(1);
 	expect(readFileSync(f.auth, "utf8")).toBe(malformed);
 	expect(existsSync(f.journal)).toBe(false);
+});
+
+test("reports an owned key the installed Hermes pool rejected with 401 until rotation", () => {
+	const venv = process.env.CLAWDI_TEST_HERMES_VENV;
+	if (!venv) throw new Error("Run Hermes native tests through the Docker CLI test runner");
+	const home = mkdtempSync(join(tmpdir(), "clawdi-native-rejected-"));
+	roots.push(home);
+	mkdirSync(join(home, ".hermes"), { recursive: true });
+	const env = { ...process.env, HOME: home, HERMES_HOME: join(home, ".hermes") };
+	const python = join(venv, "bin", "python");
+	const sync = (apiKey: string) => {
+		const result = spawnSync(python, ["-c", HERMES_NATIVE_CREDENTIALS_HELPER, home], {
+			encoding: "utf8",
+			timeout: 30_000,
+			env,
+			input: JSON.stringify({
+				providers: [{ providerId: "deepseek", apiKey, baseUrl: "https://api.deepseek.com/v1" }],
+				strategies: {},
+				previousProviderIds: [],
+			}),
+		});
+		expect(result.status).toBe(0);
+		expect(result.stdout).not.toContain(apiKey);
+		return JSON.parse(result.stdout).rejectedProviderIds;
+	};
+	// Never used: no status, so no claim either way about the key.
+	expect(sync("first-key")).toEqual([]);
+	const reject = spawnSync(
+		python,
+		[
+			"-c",
+			`from agent.credential_pool import load_pool
+pool = load_pool("deepseek")
+assert pool.select().id == "clawdi-native-api-key"
+pool.mark_exhausted_and_rotate(status_code=401, credential_id="clawdi-native-api-key")`,
+		],
+		{ encoding: "utf8", timeout: 30_000, env },
+	);
+	expect(reject.status).toBe(0);
+	const row = JSON.parse(readFileSync(join(home, ".hermes", "auth.json"), "utf8")).credential_pool
+		.deepseek[0];
+	expect(row).toMatchObject({ last_status: "exhausted", last_error_code: 401 });
+	expect(sync("first-key")).toEqual(["deepseek"]);
+	expect(sync("rotated-key")).toEqual([]);
 });

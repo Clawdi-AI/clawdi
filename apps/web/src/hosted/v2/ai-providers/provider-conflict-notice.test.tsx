@@ -72,6 +72,22 @@ describe("ProviderConflictNotices", () => {
 		);
 	});
 
+	test("tells the owner how to recover from a rejected key without claiming it is valid", () => {
+		const rejected = notice({ providerId: "deepseek", code: "native_credential_rejected" });
+		const markup = render([{ notice: rejected, label: "DeepSeek" }]);
+		expect(markup).toContain("DeepSeek rejected the key");
+		expect(markup).toContain(
+			"The provider rejected the key Clawdi gave Hermes the last time the agent used it.",
+		);
+		expect(markup).toContain("Configure inside agent");
+		expect(markup).toContain("replace the key in AI providers");
+		expect(markup).not.toContain(KEEP_AGENT_SETTINGS_LABEL);
+		expect(markup).not.toContain("isn’t applied");
+		expect(render([{ notice: { ...rejected, removable: false }, label: "DeepSeek" }])).toContain(
+			"choose Configure inside agent below and save",
+		);
+	});
+
 	test("disables the action while a settings change is pending or applying", () => {
 		expect(render([{ notice: notice(), label: "OpenRouter" }], { keepPending: true })).toContain(
 			'disabled=""',

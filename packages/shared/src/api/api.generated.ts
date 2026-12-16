@@ -6719,7 +6719,7 @@ export interface components {
         };
         /**
          * HostedRuntimeObservedProviderConflictV1
-         * @description A Cloud provider the runtime skipped because native configuration owns it.
+         * @description A Cloud provider the runtime skipped or could not authenticate.
          */
         HostedRuntimeObservedProviderConflictV1: {
             /**
@@ -6733,7 +6733,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "native_provider_exists" | "native_credential_pool_conflict";
+            code: "native_provider_exists" | "native_credential_pool_conflict" | "native_credential_rejected";
         };
         /** HostedRuntimeObservedProviderConflictsV1 */
         HostedRuntimeObservedProviderConflictsV1: {

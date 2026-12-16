@@ -242,11 +242,14 @@ class HostedRuntimeObservedSkillsV1(RuntimeObservationRequestModel):
             raise ValueError("Skill observations must match the full applied identity")
 
 
-RuntimeProviderConflictCode = Literal["native_provider_exists", "native_credential_pool_conflict"]
+# native_credential_rejected: the bound key was applied, but the provider rejected it.
+RuntimeProviderConflictCode = Literal[
+    "native_provider_exists", "native_credential_pool_conflict", "native_credential_rejected"
+]
 
 
 class HostedRuntimeObservedProviderConflictV1(RuntimeObservationRequestModel):
-    """A Cloud provider the runtime skipped because native configuration owns it."""
+    """A Cloud provider the runtime skipped or could not authenticate."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True, strict=True)
 

@@ -1170,6 +1170,15 @@ function applyRuntimeEntryProjections(
 					providerProjection.nativeCredentialProviderIds ?? [];
 				if (providerProjection.nativeCredentialsChanged)
 					state.nativeCredentialChangedRuntimes.add(name);
+				// Only Hermes reports these. The key stays bound; the owner replaces it
+				// or configures the provider inside the agent.
+				// Reported through applied state and observation only: self-heal repeats every reconcile.
+				for (const providerId of providerProjection.nativeCredentialRejectedIds ?? [])
+					state.providerConflicts.push({
+						runtime: "hermes",
+						providerId,
+						code: "native_credential_rejected",
+					});
 			} catch (error) {
 				state.installErrors.push(
 					`runtime ${name} provider projection failed: ${

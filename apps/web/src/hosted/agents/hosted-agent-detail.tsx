@@ -2373,6 +2373,20 @@ function AiProviderTab({
 				</p>
 			) : null}
 
+			{runtime === "hermes" &&
+			bindingMode === "configured" &&
+			list.some(
+				(provider) =>
+					provider.provider_id === primaryProviderChoice &&
+					provider.configuration_mode === "native" &&
+					provider.auth.type === "api_key",
+			) ? (
+				<p className="text-sm text-muted-foreground" data-testid="native-key-precedence">
+					Hermes tries this key before any {providerDisplayLabel(primaryProviderChoice, list)} key
+					saved inside the agent. To use the agent's own key, choose {authCardLabel("unmanaged")}.
+				</p>
+			) : null}
+
 			<div className={hostedAgentOverviewClasses.computeStatus}>
 				<Button
 					disabled={

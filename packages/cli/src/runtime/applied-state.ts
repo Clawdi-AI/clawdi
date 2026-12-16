@@ -47,7 +47,11 @@ const runtimeProviderConflictSchema = z
 	.object({
 		runtime: z.enum(["hermes", "openclaw"]),
 		providerId: z.string().regex(/^[a-z][a-z0-9._-]{0,119}$/),
-		code: z.enum(["native_provider_exists", "native_credential_pool_conflict"]),
+		code: z.enum([
+			"native_provider_exists",
+			"native_credential_pool_conflict",
+			"native_credential_rejected",
+		]),
 	})
 	.strict();
 export type RuntimeProviderConflict = z.infer<typeof runtimeProviderConflictSchema>;
