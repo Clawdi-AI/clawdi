@@ -64,7 +64,7 @@
 	"devDependencies": {
 		"@clack/prompts": "^1.9.0",
 		"@clawdi/shared": "workspace:*",
-		"@modelcontextprotocol/sdk": "^1.32.2",
+		"@modelcontextprotocol/sdk": "^1.32.3",
 		"@types/bun": "catalog:",
 		"@types/node": "catalog:",
 		"chalk": "^6.0.1",
@@ -72,7 +72,7 @@
 		"eventsource-parser": "^4.1.3",
 		"json5": "2.2.3",
 		"openapi-fetch": "catalog:",
-		"tar": "^8.1.5",
+		"tar": "^8.1.10",
 		"typescript": "catalog:",
 		"yaml": "catalog:",
 		"zod": "catalog:"
