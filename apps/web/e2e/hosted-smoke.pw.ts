@@ -269,15 +269,15 @@ test("runtime readiness keeps launch closed across generation and credential rac
 
 test("Help opens Chatwoot live chat", async ({ page }) => {
 	await page.addInitScript(() => {
-		window.__chatwootToggleCalls = 0;
+		window.__chatwootToggles = [];
 		window.$chatwoot = {
 			hasLoaded: true,
 			darkMode: "light",
 			setColorScheme: () => {},
 			setUser: () => {},
 			reset: () => {},
-			toggle: () => {
-				window.__chatwootToggleCalls = (window.__chatwootToggleCalls ?? 0) + 1;
+			toggle: (state) => {
+				window.__chatwootToggles?.push(state);
 			},
 			toggleBubbleVisibility: () => {},
 			setConversationCustomAttributes: () => {},
@@ -292,8 +292,11 @@ test("Help opens Chatwoot live chat", async ({ page }) => {
 	await expect(page.getByRole("menuitem", { name: "Docs" })).toBeVisible();
 	const liveChat = page.getByRole("menuitem", { name: "Live chat" });
 	await expect(liveChat).toBeVisible();
+	const toggles = () => page.evaluate(() => window.__chatwootToggles);
+	// On load the client closes a widget whose user is not identified yet.
+	await expect.poll(toggles).toEqual(["close"]);
 	await liveChat.click();
-	await expect.poll(() => page.evaluate(() => window.__chatwootToggleCalls)).toBe(1);
+	await expect.poll(toggles).toEqual(["close", "open"]);
 });
 
 test("hosted agent overview uses the modular hierarchy", async ({ page }) => {

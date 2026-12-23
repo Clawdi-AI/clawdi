@@ -48,7 +48,7 @@ export function useRuntimeUiCredentials(deployment: HostedDeployment, endpoint: 
 				hermesOidcBrowserSessionUrl,
 				hermesOidcAccessRevision,
 			)
-		: JSON.stringify([identity, id, metadata.resourceVersion, endpoint]);
+		: JSON.stringify([identity, id, endpoint]);
 	const [nativeHandoffLoaded, setNativeHandoffLoaded] = useState(false);
 	const [hermesOidcPrimedAuthority, setHermesOidcPrimedAuthority] = useState<string | null>(null);
 	const hermesOidcPrimed = isHermesOidc && hermesOidcPrimedAuthority === authorityIdentity;

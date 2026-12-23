@@ -222,7 +222,10 @@ test("OpenClaw retries a new resource version after a pending 412 without replac
 		await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 31_000));
 		await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 		// The title confirms React has observed this inventory snapshot, not just its HTTP response.
-		await expect(page.locator("main h1")).toHaveText(deployment.resource.name);
+		// By role: the retained OpenClaw surface keeps its own hidden h1 on other sections.
+		await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText(
+			deployment.resource.name,
+		);
 	};
 	const navigate = (section: string) =>
 		page
