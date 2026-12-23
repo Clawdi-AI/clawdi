@@ -179,3 +179,67 @@ test("a waiting click does not open the chat for the next user", async ({ page, 
 	await expect(conversation(page)).toBeHidden();
 	expect(await opens(page)).toEqual([]);
 });
+
+const loadError = (page: Page) => page.getByText("Live chat couldn't load");
+
+test("a blocked script reports the failure, and the next click loads the chat", async ({
+	page,
+	context,
+}) => {
+	const widget = await stubWidget(context);
+	widget.releaseSdk();
+	widget.releaseSetUser();
+	let requests = 0;
+	await context.route(`${WIDGET}/packs/js/sdk.js`, (route) => {
+		requests += 1;
+		return requests < 3 ? route.abort("blockedbyclient") : route.fallback();
+	});
+	await page.goto("/e2e/auth/chatwoot.html");
+	await expect.poll(() => requests).toBe(1);
+	await expect(page.locator("#chatwoot-sdk")).toBeAttached();
+	// Nobody asked for the chat yet, so its failure stays quiet.
+	await expect(loadError(page)).toBeHidden();
+
+	await liveChat(page).click();
+	await expect(loadError(page)).toBeVisible();
+	await expect(page.getByText("support@clawdi.ai")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Email support" })).toBeVisible();
+	expect(requests).toBe(2);
+
+	await liveChat(page).click();
+	await expect(conversation(page)).toBeVisible();
+	await expect(conversation(page)).toHaveText("Conversation of user-a");
+	await expect(loadError(page)).toBeHidden();
+	expect(requests).toBe(3);
+	expect(await opens(page)).toEqual([true]);
+});
+
+test("a widget that never becomes ready reports the failure, and the next click loads it", async ({
+	page,
+	context,
+}) => {
+	const widget = await stubWidget(context);
+	widget.releaseSdk();
+	widget.releaseSetUser();
+	let stalled = true;
+	await context.route(`${WIDGET}/widget?*`, (route) =>
+		stalled
+			? route.fulfill({ contentType: "text/html", body: "<!doctype html>" })
+			: route.fallback(),
+	);
+	await page.clock.install();
+	await page.goto("/e2e/auth/chatwoot.html");
+	await expect(page.locator("#chatwoot_live_chat_widget")).toBeAttached();
+	await liveChat(page).click();
+	await page.clock.fastForward(10_000);
+	await expect(loadError(page)).toBeHidden();
+	await liveChat(page).click();
+	await page.clock.fastForward(5_000);
+	await expect(loadError(page)).toBeVisible();
+
+	stalled = false;
+	await liveChat(page).click();
+	await expect(conversation(page)).toBeVisible();
+	await expect(conversation(page)).toHaveText("Conversation of user-a");
+	expect(await opens(page)).toEqual([true]);
+});

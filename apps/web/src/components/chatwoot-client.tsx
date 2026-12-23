@@ -10,16 +10,12 @@ import {
 	acceptChatwootOpens,
 	CHATWOOT_SETTINGS,
 	claimChatwootSession,
-	prepareChatwootSession,
+	loadChatwoot,
 	shouldHideChatwoot,
 	trackChatwootUser,
 } from "@/lib/chatwoot";
 import { getChatwootIdentifierHash } from "@/lib/chatwoot.functions";
 import { env } from "@/lib/env";
-
-const SCRIPT_ID = "chatwoot-sdk";
-const BASE_URL = env.VITE_CHATWOOT_BASE_URL?.replace(/\/+$/, "") ?? "";
-const WEBSITE_TOKEN = env.VITE_CHATWOOT_WEBSITE_TOKEN ?? "";
 
 export function ChatwootClient() {
 	const { isLoaded, isSignedIn, user } = useCurrentUser();
@@ -66,20 +62,9 @@ export function ChatwootClient() {
 		}
 	}, [ready, resolvedTheme]);
 
-	// Chatwoot's install snippet, loaded only once a user has signed in.
+	// The widget loads only once a user has signed in.
 	useEffect(() => {
-		if (!enabled || !BASE_URL || !WEBSITE_TOKEN || document.getElementById(SCRIPT_ID)) return;
-		const script = document.createElement("script");
-		script.id = SCRIPT_ID;
-		script.src = `${BASE_URL}/packs/js/sdk.js`;
-		script.async = true;
-		script.nonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content ?? "";
-		script.onload = () => {
-			prepareChatwootSession(WEBSITE_TOKEN);
-			window.chatwootSDK?.run({ websiteToken: WEBSITE_TOKEN, baseUrl: BASE_URL });
-		};
-		script.onerror = () => Sentry.captureException(new Error("Failed to load the Chatwoot SDK"));
-		document.body.appendChild(script);
+		if (enabled) loadChatwoot();
 	}, [enabled]);
 
 	useEffect(() => {

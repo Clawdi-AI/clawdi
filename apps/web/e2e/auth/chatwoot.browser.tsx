@@ -7,6 +7,7 @@ import {
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ThemeProvider } from "@/components/theme-provider";
+import { Toaster } from "@/components/ui/sonner";
 import { useAuthActions } from "@/lib/auth-client";
 import { openChatwoot } from "@/lib/chatwoot";
 // The lifecycle fixture aliases the "@/" import to a stub; this contract needs the real client.
@@ -36,6 +37,7 @@ const router = createRouter({
 			<ThemeProvider>
 				<Controls />
 				<ChatwootClient />
+				<Toaster />
 			</ThemeProvider>
 		),
 	}),
