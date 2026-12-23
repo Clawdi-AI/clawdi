@@ -3747,10 +3747,7 @@ writeFileSync(${JSON.stringify(configPath)}, JSON.stringify({auth:{concurrent:"n
 			writeFakeHermesCli(paths);
 			const bridge = join(paths.userHome, ".hermes", "hermes-agent", "scripts", "whatsapp-bridge");
 			const baileys = join(bridge, "node_modules", "@whiskeysockets", "baileys");
-			const pristineBaileys = join(
-				import.meta.dir,
-				"../../../whatsapp-baileys-sidecar/node_modules/baileys",
-			);
+			const pristineBaileys = dirname(require.resolve("baileys-rc14/package.json"));
 			for (const target of MANAGED_BAILEYS_STATIC_PATCH_TARGETS) {
 				const destination = join(baileys, target.relativePath);
 				mkdirSync(dirname(destination), { recursive: true });

@@ -11,10 +11,11 @@ const SIDECAR_SOURCE_ROOT = `${SIDECAR_ROOT}/src`;
 const TARGET_OS = "linux";
 const TARGET_CPU = "x64";
 
+const LIBSIGNAL_PATCH = "patches/libsignal@6.0.0.patch";
+
 const EXPECTED_DOCKER_CONTEXT_SOURCES = new Set([
 	"package.json",
 	"bun.lock",
-	"patches/libsignal@6.0.0.patch",
 	"tsconfig.base.json",
 	"apps/web/package.json",
 	"packages/cli/package.json",
@@ -27,7 +28,6 @@ const EXPECTED_DOCKER_CONTEXT_SOURCES = new Set([
 
 const DIRECT_FILE_INPUTS = [
 	`${SIDECAR_ROOT}/Dockerfile`,
-	"patches/libsignal@6.0.0.patch",
 	"tsconfig.base.json",
 	`${SIDECAR_ROOT}/package.json`,
 	`${SIDECAR_ROOT}/tsconfig.json`,
@@ -60,6 +60,9 @@ export function calculateWhatsAppSidecarDeploymentRevisionFromSnapshot(
 
 	const inputs = new Map<string, string>();
 	for (const path of DIRECT_FILE_INPUTS) inputs.set(path, snapshot.readText(path));
+	if (lockUsesLibsignalPatch(Bun.JSONC.parse(lockText))) {
+		inputs.set(LIBSIGNAL_PATCH, snapshot.readText(LIBSIGNAL_PATCH));
+	}
 	for (const path of snapshot.listFiles(SIDECAR_SOURCE_ROOT)) {
 		if (!path.endsWith(".test.ts")) inputs.set(path, snapshot.readText(path));
 	}
@@ -217,12 +220,14 @@ function assertDockerInputContract(
 	if (!isRecord(lock) || !isRecord(lock.workspaces)) {
 		throw new Error("bun.lock does not contain the expected workspace package graph");
 	}
-	// Historical snapshots may include the removed runtime-mcp workspace. Validate
-	// its COPY input only when that snapshot's lockfile contains the workspace.
+	// Historical snapshots may include the removed runtime-mcp workspace or
+	// libsignal patch. Validate their COPY inputs only when that snapshot's
+	// lockfile contains them.
 	const expectedSources = new Set(EXPECTED_DOCKER_CONTEXT_SOURCES);
 	if (Object.hasOwn(lock.workspaces, "packages/runtime-mcp")) {
 		expectedSources.add("packages/runtime-mcp/package.json");
 	}
+	if (lockUsesLibsignalPatch(lock)) expectedSources.add(LIBSIGNAL_PATCH);
 	const sources = new Set<string>();
 	for (const line of dockerfile.split("\n")) {
 		const tokens = line.trim().split(/\s+/);
@@ -239,6 +244,14 @@ function assertDockerInputContract(
 	if (!dockerignore.split("\n").includes(`${SIDECAR_SOURCE_ROOT}/*.test.ts`)) {
 		throw new Error("WhatsApp sidecar Docker context must exclude source tests");
 	}
+}
+
+function lockUsesLibsignalPatch(lock: unknown): boolean {
+	return (
+		isRecord(lock) &&
+		isRecord(lock.patchedDependencies) &&
+		Object.values(lock.patchedDependencies).includes(LIBSIGNAL_PATCH)
+	);
 }
 
 function stableStringify(value: unknown): string {

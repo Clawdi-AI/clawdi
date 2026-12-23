@@ -62,7 +62,8 @@ const MAX_SIGNED_DEVICE_IDENTITY_FIELD_BYTES = 1024 * 1024;
 const MAX_SIGNAL_KEY_ID_BYTES = 512;
 const MAX_SIGNAL_KEY_VALUE_BYTES = 1024 * 1024;
 const MAX_SIGNAL_KEY_MUTATIONS = 2048;
-const MAX_SIGNAL_KEY_GET_IDS = 2048;
+// Baileys reads both directions of every LID mapping pair, so allow two ids per pair.
+const MAX_SIGNAL_KEY_GET_IDS = 4096;
 const MAX_SIGNAL_KEY_COUNT = 250_000;
 const MAX_SIGNAL_KEY_BYTES = 512 * 1024 * 1024;
 const RETRY_CACHE_TTL_MS = 60 * 60 * 1000;
@@ -493,6 +494,7 @@ export class SQLiteProviderState {
 		type: T,
 		ids: string[],
 	): { [id: string]: SignalDataTypeMap[T] } {
+		if (type === "message-secret") return {};
 		validateSignalCategory(type);
 		if (ids.length > MAX_SIGNAL_KEY_GET_IDS) {
 			throw new Error("Signal key read exceeds the key count limit");
@@ -523,6 +525,9 @@ export class SQLiteProviderState {
 			byteCount: number;
 		}> = [];
 		for (const category of Object.keys(data)) {
+			// Baileys writes one of these per message with no age limit, which would
+			// fill the bounded store. Recent ones stay in its memory.
+			if (category === "message-secret") continue;
 			validateSignalCategory(category);
 			const values = data[category];
 			if (!values) continue;
@@ -728,6 +733,7 @@ function validateOrBindMetadata(
 	const auditedProvenance = [
 		["7.0.0-rc13", "2.3000.1035194821"],
 		["7.0.0-rc14", "2.3000.1043857760"],
+		["7.0.0-rc14", "2.3000.1060042243"],
 		currentProvenance,
 	] as const;
 	if (
@@ -835,18 +841,18 @@ function credentialsForPersistence(creds: AuthenticationCreds): AuthenticationCr
 	const account = signedDeviceIdentityForPersistence(creds.account);
 	return {
 		...creds,
-		// rc14's generated ADVSignedDeviceIdentity.toJSON serializes protobuf
+		// Baileys' generated ADVSignedDeviceIdentity.toJSON serializes protobuf
 		// bytes as strings before BufferJSON.replacer runs. Store a plain byte
 		// object so BufferJSON.reviver can restore every field instead. Audited at
-		// WhiskeySockets/Baileys commit 7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a,
-		// WAProto/index.{js,d.ts} and src/Utils/generics.ts.
+		// WhiskeySockets/Baileys commit 45acb77abe0bfe41d40928db5c7f3b363ddb3330,
+		// packages/baileys/src/Utils/generics.ts, and protococktail 3.1058448691.0.
 		...(account === undefined ? {} : { account }),
 		// The link code is useful only to the live pairing socket and must never
 		// survive in the physical auth database.
 		pairingCode: undefined,
 		// requestPairingCode temporarily stores the raw phone JID in `me` before
 		// authentication. Retain it only with the complete identity evidence that
-		// rc14 produces after it verifies a successful pairing.
+		// Baileys produces after it verifies a successful pairing.
 		...(isLinkedAuthenticationCreds(creds) ? {} : { me: undefined }),
 	};
 }

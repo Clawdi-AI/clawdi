@@ -199,7 +199,7 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 	}
 
 	health(): RuntimeHealth {
-		// rc14 chooses login vs registration from durable creds.me. Report that
+		// Baileys chooses login vs registration from durable creds.me. Report that
 		// same persisted identity even while the transport is reconnecting or
 		// quarantined; socket liveness must not erase account identity.
 		const durableUser = this.providerState.state.creds.me;

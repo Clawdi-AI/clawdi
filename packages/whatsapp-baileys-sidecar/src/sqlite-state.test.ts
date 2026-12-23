@@ -489,6 +489,7 @@ describe("SQLite provider state", () => {
 	it.each([
 		["7.0.0-rc13", "2.3000.1035194821"],
 		["7.0.0-rc14", "2.3000.1043857760"],
+		["7.0.0-rc14", "2.3000.1060042243"],
 	])("opens audited %s + %s state without rewriting its metadata", async (release, webVersion) => {
 		const directory = makeDirectory();
 		const first = makeState(directory);
@@ -537,7 +538,22 @@ describe("SQLite provider state", () => {
 		expect(() => makeState(directory)).toThrow("explicit audited state migration");
 	});
 
-	it("records rc14 provenance for a new database and rejects mixed or extra metadata", () => {
+	it("keeps message secrets out of the durable Signal store", async () => {
+		const state = makeState(makeDirectory());
+		await state.state.keys.set({
+			"message-secret": { chat_sender_message: { secret: Buffer.alloc(32, 1) } },
+			session: { sender: Buffer.from([4, 5, 6]) },
+		});
+		expect(await state.state.keys.get("message-secret", ["chat_sender_message"])).toEqual({});
+		expect(
+			internalDatabase(state)
+				.query<{ category: string }, []>("SELECT category FROM signal_keys")
+				.all(),
+		).toEqual([{ category: "session" }]);
+		state.close();
+	});
+
+	it("records current provenance for a new database and rejects mixed or extra metadata", () => {
 		const directory = makeDirectory();
 		const state = makeState(directory);
 		state.close();
@@ -546,7 +562,7 @@ describe("SQLite provider state", () => {
 				.query<{ key: string; value: string }, []>("SELECT key, value FROM provider_metadata")
 				.all();
 			expect(Object.fromEntries(rows.map((row) => [row.key, row.value]))).toMatchObject({
-				baileys_release: "7.0.0-rc14",
+				baileys_release: "7.3.0",
 				whatsapp_web_version: "2.3000.1060042243",
 			});
 			database
@@ -558,7 +574,7 @@ describe("SQLite provider state", () => {
 		mutateDatabase(directory, (database) => {
 			database
 				.query("UPDATE provider_metadata SET value = ? WHERE key = 'baileys_release'")
-				.run("7.0.0-rc14");
+				.run("7.3.0");
 			database.query("INSERT INTO provider_metadata (key, value) VALUES ('unexpected', '1')").run();
 		});
 		expect(() => makeState(directory)).toThrow("explicit audited state migration");

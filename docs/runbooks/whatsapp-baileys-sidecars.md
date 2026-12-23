@@ -240,7 +240,7 @@ For a paired product account, retirement remains explicit:
 
 Never automatically prune unknown directories during deploy.
 
-Baileys rc14 defines `DisconnectReason.loggedOut` as status 401 and its pinned
+Baileys defines `DisconnectReason.loggedOut` as status 401 and its pinned
 example deliberately does not reconnect that state. This differs from an
 ordinary process restart: with valid stored auth, `makeWASocket({ auth })`
 reconnects without a QR. Clawdi therefore quarantines a provider-reported 401,
@@ -250,8 +250,8 @@ must never silently become credential deletion.
 
 Upstream references for the pinned source commit:
 
-- [disconnect reasons](https://github.com/WhiskeySockets/Baileys/blob/7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a/src/Types/index.ts#L28-L38)
-- [reconnect handling](https://github.com/WhiskeySockets/Baileys/blob/7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a/Example/example.ts#L70-L103)
+- [disconnect reasons](https://github.com/WhiskeySockets/Baileys/blob/45acb77abe0bfe41d40928db5c7f3b363ddb3330/packages/baileys/src/Types/index.ts#L41-L66)
+- [reconnect handling](https://github.com/WhiskeySockets/Baileys/blob/45acb77abe0bfe41d40928db5c7f3b363ddb3330/packages/baileys/Example/example.ts#L75-L85)
 - [production auth-state requirements](https://github.com/WhiskeySockets/Baileys/blob/7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a/README.md#saving--restoring-sessions)
 
 ## New logins fail with 405 and no QR
@@ -264,7 +264,7 @@ Cause: WhatsApp no longer accepts the pinned WhatsApp Web version.
 Check: compare `AUDITED_WHATSAPP_WEB_VERSION_TEXT` in
 `packages/whatsapp-baileys-sidecar/src/audited-version.ts` with the default
 `version` in Baileys
-[`src/Defaults/index.ts`](https://github.com/WhiskeySockets/Baileys/blob/master/src/Defaults/index.ts).
+[`src/Defaults/index.ts`](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/src/Defaults/index.ts).
 In a container with throwaway state, confirm that the new version reaches
 `pairing_qr`. Never print the QR value.
 
