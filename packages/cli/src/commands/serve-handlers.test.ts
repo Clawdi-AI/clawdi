@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PendingAuth } from "../lib/config";
@@ -235,10 +243,30 @@ describe("daemon worker ownership", () => {
 		});
 
 		it("ends the daemon without a respawn once every engine needs the user", async () => {
-			const { running, shutdown } = start(rejectAuth);
-			await running;
-			expect(shutdown.signal.aborted).toBe(true);
-			expect(process.exitCode).toBe(2);
+			// Never reach the real launchctl: it would stop the developer's own daemon.
+			const root = mkdtempSync(join(tmpdir(), "clawdi-engine-isolation-"));
+			const calls = join(root, "calls");
+			writeFileSync(join(root, "launchctl"), `#!/bin/sh\necho "$*" >> '${calls}'\n`, {
+				mode: 0o755,
+			});
+			const originalPath = process.env.PATH;
+			const originalPlatform = process.platform;
+			process.env.PATH = `${root}:${originalPath ?? ""}`;
+			Object.defineProperty(process, "platform", { value: "darwin" });
+			const removals = () =>
+				existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").sort() : [];
+			try {
+				const { running, shutdown } = start(rejectAuth);
+				await running;
+				expect(shutdown.signal.aborted).toBe(true);
+				expect(process.exitCode).toBe(2);
+				for (let i = 0; i < 200 && removals().length < 2; i++) await Bun.sleep(10);
+				expect(removals()).toEqual(["remove ai.clawdi.serve", "remove ai.clawdi.serve.openclaw"]);
+			} finally {
+				Object.defineProperty(process, "platform", { value: originalPlatform });
+				process.env.PATH = originalPath;
+				rmSync(root, { recursive: true, force: true });
+			}
 		});
 
 		it("still fails the daemon when an engine crashes", async () => {

@@ -1504,6 +1504,7 @@ export async function runDaemonWorkers(input: {
 				adapter: target.adapter,
 				abort: AbortSignal.any([shutdown.signal, engineController.signal]),
 				abortController: engineController,
+				shutdown: shutdown.signal,
 				onUserActionRequired: () => {
 					awaitingUser.add(target);
 					// A supervisor must respawn the daemon while any engine can still work.

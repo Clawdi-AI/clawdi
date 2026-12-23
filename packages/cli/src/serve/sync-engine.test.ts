@@ -1929,7 +1929,7 @@ describe("daemon startup Agent lookup", () => {
 			process.env.CLAWDI_AUTH_TOKEN_ORIGIN = "https://cloud.example.test";
 			process.exitCode = 0;
 			globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-				const request = input instanceof Request ? input : new Request(input, init);
+				const request = new Request(input, init);
 				if (!options.profilesSupported && new URL(request.url).pathname.endsWith("/profiles"))
 					return new Response("Not Found", { status: 404 });
 				requests.push(request);
@@ -3242,6 +3242,67 @@ cat '${roster}'
 			},
 		);
 	});
+
+	it.each(["daemon shutdown", "its own time limit"])(
+		"stops waiting for the auth-failure heartbeat on %s",
+		async (cause) => {
+			const heartbeatSent = Promise.withResolvers<void>();
+			let heartbeats = 0;
+			let heartbeatAborted = false;
+			const realSetTimeout = globalThis.setTimeout;
+			const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+				callback: () => void,
+				ms?: number,
+			) =>
+				realSetTimeout(
+					callback,
+					cause === "its own time limit" && ms === 5_000 ? 1 : ms,
+				)) as typeof setTimeout);
+			try {
+				await withStartupCase(
+					async (request) => {
+						const path = new URL(request.url).pathname;
+						if (!path.endsWith("/sync-heartbeat")) {
+							return Response.json({ id: "agent-stalled", default_project_id: "project-1" });
+						}
+						heartbeats++;
+						if (heartbeats === 1) return new Response("revoked", { status: 401 });
+						heartbeatSent.resolve();
+						return new Promise((_, reject) => {
+							request.signal.addEventListener("abort", () => {
+								heartbeatAborted = true;
+								reject(new DOMException("aborted", "AbortError"));
+							});
+						});
+					},
+					async ({ abortController }) => {
+						const shutdown = new AbortController();
+						const running = runSyncEngine({
+							environmentId: "agent-stalled",
+							adapter: adapterRegistry.codex.create(),
+							abort: abortController.signal,
+							abortController,
+							shutdown: shutdown.signal,
+							onUserActionRequired: () => {},
+							forcePollWatcher: true,
+							heartbeatIntervalMs: 10,
+						});
+						await heartbeatSent.promise;
+						if (cause === "daemon shutdown") shutdown.abort();
+						const result = await Promise.race([
+							running.then(() => "stopped"),
+							Bun.sleep(1_000).then(() => "still waiting"),
+						]);
+
+						expect(result).toBe("stopped");
+						expect(heartbeatAborted).toBe(true);
+					},
+				);
+			} finally {
+				timers.mockRestore();
+			}
+		},
+	);
 
 	it("keeps server failures on the ordinary retry and fatal path", async () => {
 		await withStartupCase(

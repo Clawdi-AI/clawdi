@@ -175,6 +175,8 @@ type SkillSummary = components["schemas"]["SkillSummaryResponse"];
 
 const HEARTBEAT_INTERVAL_MS = 60_000;
 const HEARTBEAT_JITTER_MS = 15_000;
+// The last heartbeat only reports why an engine stopped; exit must not wait on it.
+const FINAL_HEARTBEAT_TIMEOUT_MS = 5_000;
 // Local projection reconcile cadence. Watch events are primary; this sweep
 // catches offline deletes, queue eviction, and filesystems that lose events.
 const RECONCILE_INTERVAL_MS = 5 * 60_000;
@@ -389,6 +391,9 @@ export interface EngineOpts {
 	 * whether other engines keep it alive. Defaults to `suppressDaemonRestart`,
 	 * for an engine that is the whole daemon. */
 	onUserActionRequired?: () => void;
+	/** Aborts when the whole daemon shuts down, including work that outlives this
+	 * engine's own stop. */
+	shutdown?: AbortSignal;
 	/** Force the watcher into poll mode. Set by serve.ts based on
 	 * CLAWDI_SERVE_MODE=container. */
 	forcePollWatcher?: boolean;
@@ -432,7 +437,8 @@ export async function runSyncEngine(opts: EngineOpts): Promise<void> {
 		}
 	}
 	const api = new ApiClient({ abortSignal: opts.abort });
-	const shutdownApi = new ApiClient();
+	const finalHeartbeatAbort = new AbortController();
+	const shutdownApi = new ApiClient({ abortSignal: finalHeartbeatAbort.signal });
 	const runtimeMode = detectRuntimeMode();
 	const profileSync = createProfileSync(opts.adapter, api, opts.environmentId, {
 		manageLocalMcp: runtimeMode !== "hosted",
@@ -478,7 +484,15 @@ export async function runSyncEngine(opts: EngineOpts): Promise<void> {
 		vaultSync?.revoke();
 		log.error("engine.auth_failed", { origin });
 		health.set("transport", "auth", "auth_revoked: api key rejected by server");
-		shutdownHeartbeat = shutdownApi
+		const { promise: gaveUp, resolve } = Promise.withResolvers<void>();
+		const giveUp = (): void => {
+			finalHeartbeatAbort.abort();
+			resolve();
+		};
+		const timer = setTimeout(giveUp, FINAL_HEARTBEAT_TIMEOUT_MS);
+		opts.shutdown?.addEventListener("abort", giveUp, { once: true });
+		if (opts.shutdown?.aborted) giveUp();
+		const heartbeat = shutdownApi
 			.POST("/v1/agents/{agent_id}/sync-heartbeat", {
 				params: { path: { agent_id: opts.environmentId } },
 				body: {
@@ -491,6 +505,10 @@ export async function runSyncEngine(opts: EngineOpts): Promise<void> {
 			.catch(() => {
 				/* best effort */
 			});
+		shutdownHeartbeat = Promise.race([heartbeat, gaveUp]).finally(() => {
+			clearTimeout(timer);
+			opts.shutdown?.removeEventListener("abort", giveUp);
+		});
 		stopUntilUserAction(opts);
 	};
 	const handleStartupFailure = (error: unknown, origin: string): boolean => {
