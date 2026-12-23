@@ -5,6 +5,7 @@ import { AlertTriangle, CreditCard, Repeat } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { WalletCacheSnapshot } from "@/hosted/billing/wallet/wallet-cache";
+import { cn } from "@/lib/utils";
 
 /**
  * Low-balance / payment-attention banner.
@@ -19,15 +20,22 @@ import type { WalletCacheSnapshot } from "@/hosted/billing/wallet/wallet-cache";
 export function LowBalanceBanner({
 	wallet,
 	hasWalletCompute = false,
+	compact = false,
 	onTopUp,
 	onAutoReload,
 }: {
 	wallet: WalletCacheSnapshot | undefined;
 	hasWalletCompute?: boolean;
+	/** One action beside the text and a distinct empty-wallet message, for use above live tools. */
+	compact?: boolean;
 	onTopUp?: () => void;
 	onAutoReload?: () => void;
 }) {
-	const view = lowBalanceBannerView(wallet, { hasWalletCompute, cardBilling: true });
+	const view = lowBalanceBannerView(wallet, {
+		hasWalletCompute,
+		cardBilling: true,
+		distinguishEmpty: compact,
+	});
 	if (!wallet || !view) return null;
 	const { hasAction, declined } = view;
 
@@ -35,7 +43,12 @@ export function LowBalanceBanner({
 		<Alert data-hosted="true" variant={view.tone}>
 			<AlertTriangle />
 			<AlertTitle>{view.title}</AlertTitle>
-			<AlertDescription className="flex flex-col items-start gap-3">
+			<AlertDescription
+				className={cn(
+					"flex flex-col items-start",
+					compact ? "gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4" : "gap-3",
+				)}
+			>
 				<span>{view.body}</span>
 				<div className="flex flex-wrap gap-2">
 					{/* A pending SCA / decline lives on the auto-reload card as an actual
@@ -50,7 +63,7 @@ export function LowBalanceBanner({
 							<CreditCard /> {billingCopy.topUp}
 						</Button>
 					) : null}
-					{!hasAction && onAutoReload && !wallet.auto_reload_enabled ? (
+					{!compact && !hasAction && onAutoReload && !wallet.auto_reload_enabled ? (
 						<Button size="sm" variant="outline" onClick={onAutoReload}>
 							<Repeat /> {lowBalanceBannerCopy.setUpAutoReload}
 						</Button>
