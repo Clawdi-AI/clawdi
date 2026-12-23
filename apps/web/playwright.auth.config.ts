@@ -28,6 +28,8 @@ export default defineConfig({
 			VITE_CLAWDI_DEPLOY_API_URL: "http://127.0.0.1:50021",
 			VITE_CLERK_PUBLISHABLE_KEY: "pk_test_contract_fixture",
 			VITE_CLAWDI_API_URL: "http://127.0.0.1:8000",
+			VITE_CHATWOOT_BASE_URL: "https://support.example.com",
+			VITE_CHATWOOT_WEBSITE_TOKEN: "e2e-website-token",
 		},
 	},
 });

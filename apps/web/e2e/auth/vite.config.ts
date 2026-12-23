@@ -4,10 +4,16 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-	optimizeDeps: { entries: ["e2e/auth/index.html", "e2e/auth/hydration.browser.tsx"] },
+	optimizeDeps: {
+		entries: ["e2e/auth/index.html", "e2e/auth/chatwoot.html", "e2e/auth/hydration.browser.tsx"],
+	},
 	server: {
 		warmup: {
-			clientFiles: ["e2e/auth/lifecycle.browser.tsx", "e2e/auth/hydration.browser.tsx"],
+			clientFiles: [
+				"e2e/auth/lifecycle.browser.tsx",
+				"e2e/auth/chatwoot.browser.tsx",
+				"e2e/auth/hydration.browser.tsx",
+			],
 		},
 	},
 	plugins: [
@@ -56,6 +62,10 @@ export default defineConfig({
 			{
 				find: "@/components/chatwoot-client",
 				replacement: fileURLToPath(new URL("./chatwoot-client-fixture.tsx", import.meta.url)),
+			},
+			{
+				find: "@/lib/chatwoot.functions",
+				replacement: fileURLToPath(new URL("./chatwoot-functions-fixture.ts", import.meta.url)),
 			},
 			{ find: "@", replacement: fileURLToPath(new URL("../../src", import.meta.url)) },
 			{
