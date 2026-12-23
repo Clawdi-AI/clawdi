@@ -9,7 +9,9 @@ import {
 
 const TASK =
 	"Turn these notes into a checklist: choose a date, invite the team, and prepare an agenda.";
-const card = (page: Page) => page.locator('[data-overview-module="dashboard"]');
+// The loading skeleton can still be mounted while the real card appears.
+const card = (page: Page) =>
+	page.locator('[data-overview-module="dashboard"]:not([data-overview-module-skeleton])');
 const chatLink = (page: Page) => page.getByRole("link", { name: "Chat on the web", exact: true });
 
 async function stubAgent(
