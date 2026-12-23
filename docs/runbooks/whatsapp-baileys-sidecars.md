@@ -254,6 +254,38 @@ Upstream references for the pinned source commit:
 - [reconnect handling](https://github.com/WhiskeySockets/Baileys/blob/7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a/Example/example.ts#L70-L103)
 - [production auth-state requirements](https://github.com/WhiskeySockets/Baileys/blob/7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a/README.md#saving--restoring-sessions)
 
+## New logins fail with 405 and no QR
+
+Symptom: a new login never shows a QR. The sidecar logs `WhatsApp connection
+closed` with reason `405`, and the session reports `non_transient_disconnect`.
+
+Cause: WhatsApp no longer accepts the pinned WhatsApp Web version.
+
+Check: compare `AUDITED_WHATSAPP_WEB_VERSION_TEXT` in
+`packages/whatsapp-baileys-sidecar/src/audited-version.ts` with the default
+`version` in Baileys
+[`src/Defaults/index.ts`](https://github.com/WhiskeySockets/Baileys/blob/master/src/Defaults/index.ts).
+In a container with throwaway state, confirm that the new version reaches
+`pairing_qr`. Never print the QR value.
+
+Change:
+
+1. Add the new version to `_ACCEPTED_BAILEYS_RELEASES` in
+   `backend/app/services/whatsapp_native_transport.py` and keep the previous one.
+   Release this first: a release restarts the sidecar before the backend, and a
+   backend that does not know the version detaches every WhatsApp account.
+2. Update both constants in `audited-version.ts`. Add the previous
+   release/version pair to `auditedProvenance` in `src/sqlite-state.ts`, so
+   existing databases still open.
+3. Update the tests and the
+   [sidecar runtime design](../designs/whatsapp-baileys-sidecar-runtime.md).
+
+After a sidecar rollback, sessions first created on the new version stay
+unavailable until a roll forward. Their state is kept. Do not delete it or edit
+its metadata.
+
+Done: a new login reaches `pairing_qr`, and existing accounts reconnect.
+
 ## Monitoring
 
 Monitor the accessory health and restart count, active session count,

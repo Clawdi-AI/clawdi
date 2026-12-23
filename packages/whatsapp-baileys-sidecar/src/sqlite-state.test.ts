@@ -25,7 +25,7 @@ import {
 const ACCOUNT_A = "11111111-1111-4111-8111-111111111111";
 const ACCOUNT_B = "22222222-2222-4222-8222-222222222222";
 const REGISTERED_ME = { id: "15550001111:1@s.whatsapp.net", name: "Test account" };
-const WEB_VERSION = parseAuditedWhatsAppWebVersion("2.3000.1043857760");
+const WEB_VERSION = parseAuditedWhatsAppWebVersion("2.3000.1060042243");
 const temporaryDirectories: string[] = [];
 
 afterEach(() => {
@@ -486,7 +486,10 @@ describe("SQLite provider state", () => {
 		expect(() => makeState(inboxDirectory)).toThrow("corrupt provider inbox event");
 	});
 
-	it("accepts only exact audited state provenance without rewriting rc13 metadata", async () => {
+	it.each([
+		["7.0.0-rc13", "2.3000.1035194821"],
+		["7.0.0-rc14", "2.3000.1043857760"],
+	])("opens audited %s + %s state without rewriting its metadata", async (release, webVersion) => {
 		const directory = makeDirectory();
 		const first = makeState(directory);
 		first.saveCreds({ registered: true, me: REGISTERED_ME, routingInfo: Buffer.from([1, 2, 3]) });
@@ -499,8 +502,8 @@ describe("SQLite provider state", () => {
 		first.close();
 		mutateDatabase(directory, (database) => {
 			const update = database.query("UPDATE provider_metadata SET value = ? WHERE key = ?");
-			update.run("7.0.0-rc13", "baileys_release");
-			update.run("2.3000.1035194821", "whatsapp_web_version");
+			update.run(release, "baileys_release");
+			update.run(webVersion, "whatsapp_web_version");
 		});
 
 		const reopened = makeState(directory);
@@ -517,8 +520,8 @@ describe("SQLite provider state", () => {
 			.query<{ key: string; value: string }, []>("SELECT key, value FROM provider_metadata")
 			.all();
 		expect(Object.fromEntries(metadata.map((row) => [row.key, row.value]))).toMatchObject({
-			baileys_release: "7.0.0-rc13",
-			whatsapp_web_version: "2.3000.1035194821",
+			baileys_release: release,
+			whatsapp_web_version: webVersion,
 		});
 		reopened.close();
 
@@ -544,7 +547,7 @@ describe("SQLite provider state", () => {
 				.all();
 			expect(Object.fromEntries(rows.map((row) => [row.key, row.value]))).toMatchObject({
 				baileys_release: "7.0.0-rc14",
-				whatsapp_web_version: "2.3000.1043857760",
+				whatsapp_web_version: "2.3000.1060042243",
 			});
 			database
 				.query("UPDATE provider_metadata SET value = ? WHERE key = 'baileys_release'")
