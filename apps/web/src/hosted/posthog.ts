@@ -167,6 +167,9 @@ export function initHostedPostHog({
 		property_denylist: POSTHOG_PROPERTY_DENYLIST,
 		// Run only the bundled SDK; never load remote PostHog scripts or the toolbar.
 		disable_external_dependency_loading: true,
+		// No feature uses flags or remote config, and `/flags` requests bypass
+		// `before_send` with raw first-visit URLs, referrers and ad click IDs.
+		advanced_disable_flags: true,
 		before_send: (event) => {
 			if (!isHostedPostHogEnabled({ isHosted, token })) return null;
 			const url = event?.properties?.$current_url;

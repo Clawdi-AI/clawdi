@@ -336,10 +336,16 @@ describe("product analytics events", () => {
 });
 
 // posthog-js reads browser globals when it loads, so the real SDK runs in its own process.
-async function sdkEvents(url: string, referrer: string): Promise<Record<string, unknown>[]> {
+// Every request is recorded and answered locally; events are read from the request bodies.
+async function runSdk(
+	url: string,
+	referrer: string,
+): Promise<{ requests: { url: string; body: string }[]; events: Record<string, unknown>[] }> {
 	const script = `
 const location = new URL(${JSON.stringify(url)});
 const noop = () => {};
+const requests = [];
+const setTimer = globalThis.setTimeout;
 Object.assign(globalThis, {
 	window: globalThis,
 	location,
@@ -347,6 +353,7 @@ Object.assign(globalThis, {
 		URL: location.href,
 		location,
 		referrer: ${JSON.stringify(referrer)},
+		body: {},
 		cookie: "",
 		title: "",
 		readyState: "complete",
@@ -362,8 +369,14 @@ Object.assign(globalThis, {
 	screen: { width: 1280, height: 720 },
 	addEventListener: noop,
 	removeEventListener: noop,
-	// Nothing may reach the network.
-	fetch: () => new Promise(noop),
+	// Shorten the SDK's batching delay.
+	setTimeout: (fn, ms, ...args) => setTimer(fn, Math.min(ms ?? 0, 50), ...args),
+	fetch: async (url, init) => {
+		let body = new Uint8Array(await new Response(init?.body).arrayBuffer());
+		if (body[0] === 0x1f && body[1] === 0x8b) body = Bun.gunzipSync(body);
+		requests.push({ url: String(url), body: new TextDecoder().decode(body) });
+		return Response.json({});
+	},
 	XMLHttpRequest: undefined,
 });
 Object.defineProperty(globalThis, "navigator", {
@@ -373,16 +386,17 @@ Object.defineProperty(globalThis, "navigator", {
 		doNotTrack: "0",
 	},
 });
-const { default: posthog } = await import("posthog-js");
 const { identifyHostedUser, initHostedPostHog, trackEvent } = await import("./src/hosted/posthog");
 const options = { isHosted: true, token: "phc_test" };
-const events = [];
-posthog.on("eventCaptured", (event) => events.push(event));
+const sentEvents = () =>
+	requests.flatMap(({ url, body }) => (url.includes("/e/") ? JSON.parse(body).batch : []));
 initHostedPostHog(options);
-await Bun.sleep(50);
+await Bun.sleep(200);
 identifyHostedUser("user_opaque", options);
 trackEvent({ name: "agent_setup_opened", properties: {} }, options);
-process.stdout.write(JSON.stringify(events), () => process.exit(0));
+for (let i = 0; i < 20 && sentEvents().length < 3; i++) await Bun.sleep(50);
+await Bun.sleep(200);
+process.stdout.write(JSON.stringify({ requests, events: sentEvents() }), () => process.exit(0));
 `;
 	const proc = Bun.spawn(["bun", "--preload", "./test-setup.ts", "-e", script], {
 		cwd: fileURLToPath(new URL("../../", import.meta.url)),
@@ -398,13 +412,13 @@ process.stdout.write(JSON.stringify(events), () => process.exit(0));
 	return JSON.parse(stdout);
 }
 
-describe("events accepted by the real SDK", () => {
+describe("requests sent by the real SDK", () => {
 	const url =
 		"https://cloud.clawdi.ai/sign-up/private-path?utm_source=chatgpt.com&utm_medium=referral&utm_campaign=private%40example.test&gclid=private-g&fbclid=private-f&msclkid=private-m&gad_source=1&code=private-code#private-hash";
 	const referrer = "https://www.google.com:8443/private-search?q=private-query";
 
 	test("pageview, identify and product events are sent with the project token", async () => {
-		const events = await sdkEvents(url, referrer);
+		const { events } = await runSdk(url, referrer);
 		expect(events.map(({ event }) => event)).toEqual([
 			"$pageview",
 			"$identify",
@@ -420,9 +434,14 @@ describe("events accepted by the real SDK", () => {
 		});
 	});
 
-	test("click IDs, URLs, paths and full referrers are never sent", async () => {
-		const events = await sdkEvents(url, referrer);
+	test("click IDs, URLs, paths and full referrers are never sent to any endpoint", async () => {
+		const { requests, events } = await runSdk(url, referrer);
 		expect(events).toHaveLength(3);
+		// No `/flags` or remote config request on init or after identify.
+		for (const request of requests) {
+			expect(request.url).toStartWith("/_cdi/px/e/");
+			expect(request.url + request.body).not.toMatch(/private|https?:|clid|gad_source/);
+		}
 		expect(JSON.stringify(events)).not.toMatch(/private|https?:|sign-up|\?|clid|gad_source|8443/);
 		const identify = events.find(({ event }) => event === "$identify");
 		expect(identify?.$set).toEqual({ clerk_id: "user_opaque" });
@@ -434,7 +453,7 @@ describe("events accepted by the real SDK", () => {
 	});
 
 	test("overlong campaign values are dropped and direct visits stay direct", async () => {
-		const events = await sdkEvents(
+		const { events } = await runSdk(
 			`https://cloud.clawdi.ai/deploy?utm_campaign=${"a".repeat(65)}`,
 			"",
 		);

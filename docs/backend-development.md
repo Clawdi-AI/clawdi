@@ -1217,6 +1217,10 @@ first-touch channel fields: `$initial_referring_domain` (hostname or `$direct`),
 64 letters, digits, `.`, `_` or `-`; other values are dropped). Raw initial URLs,
 paths, full referrers, search terms and ad click IDs are removed. The
 remaining fields are inputs of PostHog's [channel types](https://posthog.com/docs/data/channel-type).
+`advanced_disable_flags: true` stops the SDK's `/flags` and remote config
+requests: `/flags` bypasses this filter and carries raw first-visit data. Feature
+flags, experiments, surveys and settings enabled remotely in PostHog therefore do
+not work in web. Enabling them needs a new privacy review.
 
 The three successful-sync callers hold the Session row lock and use durable
 `first_synced_at` evidence. Snapshot batch hash changes can clear
