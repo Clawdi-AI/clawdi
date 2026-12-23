@@ -44,8 +44,8 @@
 	--border: oklch(0.91 0.005 95);
 	--input: oklch(0.87 0.006 95);
 	--ring: oklch(0.545 0.1375 39.0427);
-	/* Focus rings are solid here because a translucent ring falls below 3:1 on
-	 * light surfaces; the dark theme keeps its softer rings. */
+	/* Focus rings are solid in both themes because a translucent ring falls
+	 * below 3:1 against the surfaces it is drawn on. */
 	--focus-ring: oklch(0.545 0.1375 39.0427);
 	--focus-ring-destructive: oklch(0.55 0.19 27);
 
@@ -137,8 +137,8 @@
 	--border: oklch(0.275 0.005 95);
 	--input: oklch(0.33 0.006 95);
 	--ring: oklch(0.6724 0.1308 38.7559);
-	--focus-ring: oklch(0.6724 0.1308 38.7559 / 0.5);
-	--focus-ring-destructive: oklch(0.62 0.19 27 / 0.4);
+	--focus-ring: oklch(0.6724 0.1308 38.7559);
+	--focus-ring-destructive: oklch(0.62 0.19 27);
 
 	--destructive: oklch(0.62 0.19 27);
 	--destructive-foreground: oklch(0.985 0.002 95);
