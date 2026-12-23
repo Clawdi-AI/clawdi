@@ -137,7 +137,7 @@ def _before_send(event: Event, hint: Hint) -> Event | None:
     if _is_provider_transport_failure(hint):
         return None
     fingerprint = getattr(hint.get("log_record"), "sentry_fingerprint", None)
-    if isinstance(fingerprint, list):
+    if _is_object_list(fingerprint):
         event["fingerprint"] = [str(part) for part in fingerprint]
     _scrub(event)
     return event
