@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from app.core.config import settings
 from app.core.database import async_session_factory, engine
 from app.core.logging_config import configure_application_logging
+from app.core.sentry import init_sentry
 from app.services.ai_provider_oauth_revoke_worker import AiProviderOAuthRevokeWorker
 from app.services.channel_delivery_worker import ChannelDeliveryWorker
 from app.services.channel_message_retention_worker import ChannelMessageRetentionWorker
@@ -239,6 +240,7 @@ async def _run_whatsapp_ownership(
 
 
 async def main() -> None:
+    init_sentry()
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):

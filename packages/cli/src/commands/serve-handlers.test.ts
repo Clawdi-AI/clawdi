@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PendingAuth } from "../lib/config";
@@ -174,6 +182,104 @@ describe("daemon worker ownership", () => {
 
 		expect(producerStarts).toBe(1);
 		expect(engineStarts).toBe(0);
+	});
+
+	describe("engine isolation", () => {
+		type RunEngine = NonNullable<Parameters<typeof runDaemonWorkers>[0]["runEngine"]>;
+		const untilAborted = (signal: AbortSignal) =>
+			new Promise<void>((resolve) => {
+				if (signal.aborted) return resolve();
+				signal.addEventListener("abort", () => resolve(), { once: true });
+			});
+		const rejectAuth: RunEngine = async (opts) => {
+			opts.onUserActionRequired?.();
+			opts.abortController.abort();
+			throw new Error("API error 0: aborted");
+		};
+		let originalExitCode: typeof process.exitCode;
+		beforeEach(() => {
+			originalExitCode = process.exitCode;
+			process.exitCode = 0;
+		});
+		afterEach(() => {
+			process.exitCode = originalExitCode ?? 0;
+		});
+		const start = (runEngine: RunEngine) => {
+			const codex = adapterForType("codex");
+			const openclaw = adapterForType("openclaw");
+			if (!codex || !openclaw) throw new Error("expected adapters");
+			const shutdown = new AbortController();
+			const running = runDaemonWorkers({
+				targets: [
+					{ agentType: "codex", adapter: codex, environmentId: "env-codex" },
+					{ agentType: "openclaw", adapter: openclaw, environmentId: "env-openclaw" },
+				],
+				abortController: shutdown,
+				forcePollWatcher: true,
+				runObservationProducer: ({ abort }) => untilAborted(abort),
+				runEngine,
+			});
+			return { running, shutdown };
+		};
+
+		it("keeps healthy engines running after another engine's auth failure", async () => {
+			let healthy: AbortSignal | undefined;
+			const { running, shutdown } = start(async (opts) => {
+				if (opts.environmentId === "env-codex") return rejectAuth(opts);
+				healthy = opts.abort;
+				await untilAborted(opts.abort);
+			});
+			await Bun.sleep(10);
+
+			expect(healthy?.aborted).toBe(false);
+			expect(shutdown.signal.aborted).toBe(false);
+			expect(process.exitCode).toBe(0);
+
+			shutdown.abort();
+			await running;
+			expect(healthy?.aborted).toBe(true);
+			// A later shutdown or update restart must not look like a no-restart stop.
+			expect(process.exitCode).toBe(0);
+		});
+
+		it("ends the daemon without a respawn once every engine needs the user", async () => {
+			// Never reach the real launchctl: it would stop the developer's own daemon.
+			const root = mkdtempSync(join(tmpdir(), "clawdi-engine-isolation-"));
+			const calls = join(root, "calls");
+			writeFileSync(join(root, "launchctl"), `#!/bin/sh\necho "$*" >> '${calls}'\n`, {
+				mode: 0o755,
+			});
+			const originalPath = process.env.PATH;
+			const originalPlatform = process.platform;
+			process.env.PATH = `${root}:${originalPath ?? ""}`;
+			Object.defineProperty(process, "platform", { value: "darwin" });
+			const removals = () =>
+				existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").sort() : [];
+			try {
+				const { running, shutdown } = start(rejectAuth);
+				await running;
+				expect(shutdown.signal.aborted).toBe(true);
+				expect(process.exitCode).toBe(2);
+				for (let i = 0; i < 200 && removals().length < 2; i++) await Bun.sleep(10);
+				expect(removals()).toEqual(["remove ai.clawdi.serve", "remove ai.clawdi.serve.openclaw"]);
+			} finally {
+				Object.defineProperty(process, "platform", { value: originalPlatform });
+				process.env.PATH = originalPath;
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("still fails the daemon when an engine crashes", async () => {
+			const { running, shutdown } = start(async (opts) => {
+				if (opts.environmentId === "env-codex") throw new Error("boom");
+				await untilAborted(opts.abort);
+			});
+			try {
+				await expect(running).rejects.toThrow("boom");
+			} finally {
+				shutdown.abort();
+			}
+		});
 	});
 });
 

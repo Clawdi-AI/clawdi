@@ -18,6 +18,9 @@ database migration, CI, and implementation details.
 
 ## Unreleased
 
+- When a shared WhatsApp bot is offline, the dashboard says so and stops issuing
+  pair codes and links that cannot work. Chats that are already paired stay linked.
+
 - Darkened the light-theme brand orange so primary button labels and links meet
   the WCAG AA 4.5:1 contrast minimum, including on the sign-in and sign-up
   pages.
@@ -97,6 +100,10 @@ not removed. `$host` is retained only as a hostname; URL/path fields stay
 filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
+
+### CLI 0.16.39
+
+- One disconnected agent, or one with a rejected key, no longer stops background sync for the other agents on the same machine.
 
 ### CLI 0.16.38
 
