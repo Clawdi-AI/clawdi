@@ -44,6 +44,10 @@
 	--border: oklch(0.91 0.005 95);
 	--input: oklch(0.87 0.006 95);
 	--ring: oklch(0.545 0.1375 39.0427);
+	/* Focus rings are solid here because a translucent ring falls below 3:1 on
+	 * light surfaces; the dark theme keeps its softer rings. */
+	--focus-ring: oklch(0.545 0.1375 39.0427);
+	--focus-ring-destructive: oklch(0.55 0.19 27);
 
 	/* semantic status — muted/desaturated, each with fg-on-solid and a
 	 * muted bg + muted-fg pair for inline chips/banners */
@@ -133,6 +137,8 @@
 	--border: oklch(0.275 0.005 95);
 	--input: oklch(0.33 0.006 95);
 	--ring: oklch(0.6724 0.1308 38.7559);
+	--focus-ring: oklch(0.6724 0.1308 38.7559 / 0.5);
+	--focus-ring-destructive: oklch(0.62 0.19 27 / 0.4);
 
 	--destructive: oklch(0.62 0.19 27);
 	--destructive-foreground: oklch(0.985 0.002 95);
@@ -213,6 +219,8 @@
 	--color-border: var(--border);
 	--color-input: var(--input);
 	--color-ring: var(--ring);
+	--color-focus-ring: var(--focus-ring);
+	--color-focus-ring-destructive: var(--focus-ring-destructive);
 	--color-identity-1-bg: var(--identity-1-bg);
 	--color-identity-1-fg: var(--identity-1-fg);
 	--color-identity-2-bg: var(--identity-2-bg);
@@ -260,7 +268,7 @@
 
 @layer base {
 	* {
-		@apply border-border outline-ring/50;
+		@apply border-border outline-focus-ring;
 	}
 	body {
 		@apply bg-background text-foreground;
