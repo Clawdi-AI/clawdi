@@ -186,6 +186,15 @@ const PROJECT_REFRESH_INTERVAL_MS = 5 * 60_000;
 const PROJECT_REFRESH_JITTER_MS = 60_000;
 const LAUNCHD_DAEMON_LABEL = "ai.clawdi.serve";
 
+/**
+ * Tell the supervisor not to respawn this daemon. Only correct once nothing in
+ * the process can do useful work, because both effects apply to the whole daemon.
+ */
+export function suppressDaemonRestart(agentType: string): void {
+	process.exitCode = 2;
+	removeLaunchdDaemonSupervision(agentType);
+}
+
 function removeLaunchdDaemonSupervision(agentType: string): void {
 	if (process.platform !== "darwin") return;
 	void (async () => {
@@ -373,11 +382,13 @@ export interface EngineOpts {
 	environmentId: string;
 	adapter: AgentAdapter;
 	abort: AbortSignal;
-	/** Used by the SSE consumer to abort the whole engine on a 401
-	 * — there's no recovery from a revoked deploy-key, so the
-	 * daemon should exit and let its supervisor decide whether to
-	 * restart. */
+	/** Stops this engine only. A 401 aborts it because a revoked
+	 * deploy-key cannot recover without user action. */
 	abortController: AbortController;
+	/** Called when the engine stops until the user acts. The daemon owner decides
+	 * whether other engines keep it alive. Defaults to `suppressDaemonRestart`,
+	 * for an engine that is the whole daemon. */
+	onUserActionRequired?: () => void;
 	/** Force the watcher into poll mode. Set by serve.ts based on
 	 * CLAWDI_SERVE_MODE=container. */
 	forcePollWatcher?: boolean;
@@ -385,14 +396,18 @@ export interface EngineOpts {
 	heartbeatIntervalMs?: number;
 }
 
+function stopUntilUserAction(opts: EngineOpts): void {
+	if (opts.onUserActionRequired) opts.onUserActionRequired();
+	else suppressDaemonRestart(opts.adapter.agentType);
+	opts.abortController.abort();
+}
+
 export function stopForDisconnectedAgent(opts: EngineOpts, hint: string): void {
 	log.info("engine.agent_disconnected", {
 		environment_id: opts.environmentId,
 		hint,
 	});
-	process.exitCode = 2;
-	removeLaunchdDaemonSupervision(opts.adapter.agentType);
-	opts.abortController.abort();
+	stopUntilUserAction(opts);
 }
 
 export async function runSyncEngine(opts: EngineOpts): Promise<void> {
@@ -476,9 +491,7 @@ export async function runSyncEngine(opts: EngineOpts): Promise<void> {
 			.catch(() => {
 				/* best effort */
 			});
-		process.exitCode = 2;
-		removeLaunchdDaemonSupervision(opts.adapter.agentType);
-		opts.abortController.abort();
+		stopUntilUserAction(opts);
 	};
 	const handleStartupFailure = (error: unknown, origin: string): boolean => {
 		const stopHint = agentLookupStopHint(error);
@@ -489,9 +502,7 @@ export async function runSyncEngine(opts: EngineOpts): Promise<void> {
 		if (!isAuthFailure(error)) return false;
 		vaultSync?.revoke();
 		log.error("engine.auth_failed", { origin });
-		process.exitCode = 2;
-		removeLaunchdDaemonSupervision(opts.adapter.agentType);
-		opts.abortController.abort();
+		stopUntilUserAction(opts);
 		return true;
 	};
 
@@ -552,7 +563,13 @@ export async function runSyncEngine(opts: EngineOpts): Promise<void> {
 			}
 		}
 		if (opts.abort.aborted) return;
-		await profileSync.refresh({ signal: opts.abort });
+		try {
+			await profileSync.refresh({ signal: opts.abort });
+		} catch (error) {
+			if (!isAuthFailure(error)) throw error;
+			triggerAuthFailureAbort("boot_profile_refresh");
+			return;
+		}
 
 		const common: Omit<CommonSyncRuntime, "scope"> = {
 			api,

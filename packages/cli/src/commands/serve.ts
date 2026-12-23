@@ -88,7 +88,7 @@ import {
 	runCliCommandImmediate,
 } from "../serve/operation-runner";
 import { getDaemonControlTokenPath, getServeLogPath, getServeStateDir } from "../serve/paths";
-import { runSyncEngine } from "../serve/sync-engine";
+import { runSyncEngine, suppressDaemonRestart } from "../serve/sync-engine";
 import { clearAccountMismatchedVaultFiles } from "../serve/vault-sync";
 import { powershellLiteral, windowsTaskLogPath } from "../serve/windows-task";
 import { daemonAutoUpdateOnce, startDaemonAutoUpdate } from "./update";
@@ -1492,18 +1492,48 @@ export async function runDaemonWorkers(input: {
 }): Promise<void> {
 	const producer = input.runObservationProducer ?? runRuntimeObservationProducer;
 	const engine = input.runEngine ?? runSyncEngine;
-	await Promise.all([
-		producer({ abort: input.abortController.signal }),
-		...input.targets.map((target) =>
-			engine({
+	const shutdown = input.abortController;
+	const awaitingUser = new Set<DaemonRunTarget>();
+	const runTarget = async (target: DaemonRunTarget): Promise<void> => {
+		// Each engine gets its own controller: a rejected key or disconnected Agent
+		// stops that engine, while daemon shutdown still reaches every engine.
+		const engineController = new AbortController();
+		try {
+			await engine({
 				environmentId: target.environmentId,
 				adapter: target.adapter,
-				abort: input.abortController.signal,
-				abortController: input.abortController,
+				abort: AbortSignal.any([shutdown.signal, engineController.signal]),
+				abortController: engineController,
+				onUserActionRequired: () => {
+					awaitingUser.add(target);
+					// A supervisor must respawn the daemon while any engine can still work.
+					if (awaitingUser.size === input.targets.length) suppressDaemonRestart(target.agentType);
+				},
 				forcePollWatcher: input.forcePollWatcher,
-			}),
-		),
-	]);
+			});
+		} catch (error) {
+			// Work cancelled by an engine's own stop may still reject. Any other
+			// failure ends the daemon so its supervisor restarts it.
+			if (!awaitingUser.has(target)) throw error;
+			log.warn("serve.engine_stop_error", {
+				agent: target.agentType,
+				error: toErrorMessage(error),
+			});
+		}
+		if (awaitingUser.has(target) && awaitingUser.size < input.targets.length) {
+			log.warn("serve.engine_stopped", {
+				agent: target.agentType,
+				environment_id: target.environmentId,
+				hint: "Other agents keep syncing. Reconnect this agent, then restart the daemon.",
+			});
+		}
+	};
+	const runTargets = async (): Promise<void> => {
+		if (input.targets.length === 0) return;
+		await Promise.all(input.targets.map(runTarget));
+		shutdown.abort();
+	};
+	await Promise.all([producer({ abort: shutdown.signal }), runTargets()]);
 }
 
 function pickAgent(explicit: string | undefined): {

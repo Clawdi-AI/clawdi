@@ -321,6 +321,12 @@ Run `clawdi setup`; in a single-agent runtime, set both
 inside containers / overlay-fs. The 30s poll picks up edits but
 with a delay. Forced by `CLAWDI_SERVE_MODE=container`.
 
+**`serve.engine_stopped`** — the server rejected one agent's key, or that
+agent was disconnected. Only that agent stops syncing; the others continue.
+Run `clawdi setup` to reconnect it, then `clawdi daemon restart`. When every
+agent has stopped this way, the daemon exits with code 2 and its supervisor
+does not restart it.
+
 **`engine.heartbeat_failed`** — backend unreachable or env_id
 unknown. Check `CLAWDI_API_URL` and that the env still exists
 server-side.

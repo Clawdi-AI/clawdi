@@ -18,6 +18,9 @@ database migration, CI, and implementation details.
 
 ## Unreleased
 
+- One disconnected agent, or one with a rejected key, no longer stops background
+  sync for the other agents on the same machine.
+
 - When a shared WhatsApp bot is offline, the dashboard says so and stops issuing
   pair codes and links that cannot work. Chats that are already paired stay linked.
 
