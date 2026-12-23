@@ -23,7 +23,12 @@ database migration, CI, and implementation details.
 
 - Darkened the light-theme brand orange so primary button labels and links meet
   the WCAG AA 4.5:1 contrast minimum, including on the sign-in and sign-up
-  pages. The dark theme is unchanged.
+  pages.
+
+- Keyboard focus rings on buttons, badges, form fields, checkboxes, switches,
+  toggles and tabs are now solid and meet the 3:1 contrast minimum in both
+  themes, including on destructive and invalid controls. Buttons, badges,
+  checkboxes and switches also show a gap between the control and its ring.
 
 - Hovered primary buttons, selected filter chips, the Context label on memories
   and the step numbers in agent setup now also meet the 4.5:1 contrast minimum in

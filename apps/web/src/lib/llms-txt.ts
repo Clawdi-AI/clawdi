@@ -2,7 +2,7 @@ import { AGENT_FILES } from "@/lib/agent-files";
 
 export function llmsTxt(publicOrigin: string, instanceOrigin: string): string {
 	return `# Clawdi
-> Clawdi hosts OpenClaw and Hermes agents in the cloud and connects agents running on your own computer. Cloud hosting starts at $10 per agent per month. Model usage is billed separately, or you can bring your own API key.
+> Clawdi hosts OpenClaw and Hermes agents in the cloud and connects agents running on your own computer. Hosting on Clawdi Cloud starts at $10 per agent per month. Model usage is billed separately, or you can bring your own API key.
 
 ## Agents
 - [Get started](${publicOrigin}${AGENT_FILES.getStarted.path}): Follow this guide to connect your machine and sync your agents.
