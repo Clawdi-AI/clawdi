@@ -128,6 +128,17 @@ test("an agent with no sessions yet offers one task to copy outside the chat lin
 	expect(markup).toContain('aria-label="Copy first task"');
 });
 
+test("the first task waits until the published chat is serving, while its link stays open", () => {
+	const deployment = advisoryDeployment("ProviderConflict");
+	if (!deployment.runtime_ui_endpoint) throw new Error("Fixture must have an endpoint");
+	deployment.runtime_ui_endpoint.serving_ready = false;
+	const markup = renderOverview(
+		<AgentDashboardOverview agentId={deployment.agent_id} deployment={deployment} noSessionsYet />,
+	);
+	expect(markup).toContain("/console");
+	expect(markup).not.toContain(STARTER_TASK);
+});
+
 test("the first task waits for a usable chat and a confirmed empty session list", () => {
 	const ready = advisoryDeployment("ProviderConflict");
 	const withdrawn = advisoryDeployment("RuntimeUiUnavailable");

@@ -40,6 +40,33 @@ test("a new agent offers one task to copy and then opens the chat", async ({ pag
 	await expect(page).toHaveURL(`/agents/${railHostedEnvironmentId}/console`);
 });
 
+test("the task goes away on its own once the first session syncs", async ({ page, context }) => {
+	await page.clock.install();
+	const sessionsPage = hostedOverviewSessionsPage(0);
+	await stubAgent(page, context, { sessionsPage });
+	let requests = 0;
+	page.on("request", (request) => {
+		if (new URL(request.url()).pathname === "/v1/sessions" && request.method() === "GET")
+			requests += 1;
+	});
+	await page.goto(`/agents/${railHostedEnvironmentId}`);
+	await expect(card(page)).toContainText(TASK);
+	const initial = requests;
+	await page.clock.fastForward(31_000);
+	await expect.poll(() => requests).toBe(initial + 1);
+	await expect(card(page)).toContainText(TASK);
+	Object.assign(sessionsPage, hostedOverviewSessionsPage(1));
+	await page.clock.fastForward(31_000);
+	await expect(
+		page.getByRole("region", { name: "Recent sessions" }).locator("article"),
+	).toHaveCount(1);
+	await expect(card(page)).not.toContainText(TASK);
+	const settled = requests;
+	await page.clock.fastForward(31_000);
+	await page.clock.fastForward(31_000);
+	expect(requests).toBe(settled);
+});
+
 test("the task stays hidden while sessions load and once one exists", async ({ page, context }) => {
 	await stubAgent(page, context, {
 		sessionsResponse: { status: 200, delayMs: 3_000, body: hostedOverviewSessionsPage(1) },

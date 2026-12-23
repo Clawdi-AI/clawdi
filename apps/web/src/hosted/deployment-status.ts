@@ -138,6 +138,7 @@ export {
 	deploymentRefetchInterval,
 	deploymentRuntimeUiIsReady,
 	deploymentRuntimeUiWithdrawn,
+	deploymentWebChatIsUsable,
 	isTransitionalStatus,
 	type SettlingPollState,
 	type SettlingTracker,

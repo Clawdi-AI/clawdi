@@ -259,6 +259,7 @@ import {
 	deploymentRuntimeUiWithdrawn,
 	deploymentStatusFromResource,
 	deploymentStatusLabel,
+	deploymentWebChatIsUsable,
 	isRunningStatus,
 } from "@/hosted/deployment-status";
 import { DeploymentStatusUnavailableState } from "@/hosted/deployment-status-unavailable";
@@ -665,6 +666,15 @@ export function HostedAgentDetail({
 	const sessions = useQuery({
 		...sessionListQueryOptions($api, { environment_id: environmentId, page_size: 3 }),
 		enabled: activeTab === "overview" && sessionsQueryable && !setupPreviewData,
+		...HOSTED_AGENT_SESSIONS_REFRESH_POLICY,
+		// Refresh only while the first task is offered, so it goes away once a session syncs.
+		refetchInterval: (query) =>
+			!staticOverview &&
+			deploymentWebChatIsUsable(deployment) &&
+			query.state.status === "success" &&
+			query.state.data?.items.length === 0
+				? HOSTED_AGENT_SESSIONS_REFRESH_POLICY.refetchInterval
+				: false,
 	});
 	const isLiveToolTab =
 		activeTab === "console" || activeTab === "files" || activeTab === "terminal";

@@ -5,6 +5,7 @@ import type { HostedDeployment } from "@/hosted/billing/contracts";
 import {
 	deploymentRuntimeUiIsReady,
 	deploymentRuntimeUiWithdrawn,
+	deploymentWebChatIsUsable,
 } from "@/hosted/deployment-status";
 import { agentSectionLink } from "@/lib/agent-routes";
 import { AGENT_SECTION_NAVIGATION_ITEMS } from "@/lib/navigation-model";
@@ -43,7 +44,7 @@ export function AgentDashboardOverview({
 				disabled={!available}
 				prominent
 			>
-				{available && noSessionsYet ? (
+				{noSessionsYet && deploymentWebChatIsUsable(deployment) ? (
 					<div
 						data-starter-task
 						className="flex items-start gap-2 rounded-md border bg-background/60 py-2 pr-2 pl-3"
