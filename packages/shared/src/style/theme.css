@@ -26,8 +26,10 @@
 	--popover-foreground: oklch(0.235 0.008 95);
 
 	/* brand accent — Clawdi orange (unchanged hue/chroma from 1.0), dark enough
-	 * for 4.5:1 as text on --muted and under white button labels */
+	 * for 4.5:1 as text on --muted and under white button labels; hover moves away
+	 * from the label color in both themes */
 	--primary: oklch(0.545 0.1375 39.0427);
+	--primary-hover: oklch(0.505 0.1265 39.0427);
 	--primary-foreground: oklch(1 0 0);
 
 	/* gray family */
@@ -118,6 +120,7 @@
 	--popover-foreground: oklch(0.92 0.004 95);
 
 	--primary: oklch(0.6724 0.1308 38.7559);
+	--primary-hover: oklch(0.7124 0.1208 38.7559);
 	--primary-foreground: oklch(0.145 0.004 95);
 
 	--secondary: oklch(0.26 0.005 95);
@@ -183,6 +186,7 @@
 	--color-popover: var(--popover);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-primary: var(--primary);
+	--color-primary-hover: var(--primary-hover);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-secondary: var(--secondary);
 	--color-secondary-foreground: var(--secondary-foreground);
