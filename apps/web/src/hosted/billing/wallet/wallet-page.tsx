@@ -36,6 +36,7 @@ import {
 } from "@/hosted/billing/wallet/top-up-return.logic";
 import { TransactionsSection } from "@/hosted/billing/wallet/transactions-section";
 import { useWalletSnapshot } from "@/hosted/billing/wallet/wallet-query";
+import { AUTO_RELOAD_SECTION_ID } from "@/hosted/billing/wallet/wallet-sections";
 import { X402Card } from "@/hosted/billing/wallet/x402-card";
 import { env } from "@/lib/env";
 import { shouldBlockQueryError } from "@/lib/query-state";
@@ -44,7 +45,7 @@ const DESCRIPTION = billingCopy.walletDescription;
 const WALLET_PAGE_CLASS = billingPageClass;
 
 function scrollToAutoReload() {
-	const section = document.getElementById("auto-reload");
+	const section = document.getElementById(AUTO_RELOAD_SECTION_ID);
 	if (!section) return;
 	const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 	section.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
@@ -295,6 +296,12 @@ export function WalletPage() {
 		};
 	}, [finalizeSetup.execute, queryClient]);
 
+	// Agent pages link here with this hash when an auto-reload payment needs action.
+	const walletReady = Boolean(wallet.data);
+	useEffect(() => {
+		if (walletReady && window.location.hash === `#${AUTO_RELOAD_SECTION_ID}`) scrollToAutoReload();
+	}, [walletReady]);
+
 	if (wallet.isLoading) {
 		return (
 			<div data-hosted="true" className={WALLET_PAGE_CLASS}>
@@ -355,7 +362,7 @@ export function WalletPage() {
 					managing={portal.isPending}
 				/>
 
-				<div id="auto-reload" data-testid="auto-reload-section">
+				<div id={AUTO_RELOAD_SECTION_ID} data-testid="auto-reload-section">
 					<AutoReloadCard wallet={w} onTopUp={() => setTopUpOpen(true)} />
 				</div>
 

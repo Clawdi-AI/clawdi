@@ -157,6 +157,7 @@ import {
 	useUnsavedNavigationState,
 } from "@/components/unsaved-navigation-state";
 import { AgentDashboardOverview } from "@/hosted/agents/agent-dashboard-overview";
+import { AgentLowBalanceBanner } from "@/hosted/agents/agent-low-balance-banner";
 import { useAgentManagedSkills } from "@/hosted/agents/agent-skills-query";
 import { DeploymentCancelAction } from "@/hosted/agents/deployment-cancel-action";
 import { HostedDeploymentDeleteAction } from "@/hosted/agents/deployment-delete-action";
@@ -1616,6 +1617,7 @@ function OverviewTab({
 	return (
 		<div className="flex flex-col gap-6">
 			<ComputeDunningBanner deployment={deployment} showPrimaryAction={compute.action === null} />
+			{staticPresentation ? null : <AgentLowBalanceBanner deployment={deployment} />}
 			{overview}
 		</div>
 	);
@@ -1815,71 +1817,75 @@ export function ConsoleTab({
 				: runtimeDashboardUrl(url, runtime);
 
 	return (
-		<LiveToolFrame
-			icon={MonitorPlay}
-			title={browserUiLabel}
-			action={
-				<RuntimeUiAccessDialog
-					deployment={deployment}
-					windowTarget={windowTarget}
-					runtime={runtime}
-					isCredentialLoading={isCredentialLoading}
-					onRetryRuntimeAccess={retryRuntimeAccess}
-				/>
-			}
-		>
-			{!frameCanLoad ? (
-				credentialError !== null ? (
-					<EmptyState
-						icon={AlertCircle}
-						title={runtimeConsoleCopy.openFailed(browserUiLabel)}
-						description={browserHandoffFailureMessage("failed", browserUiLabel)}
-						action={
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								disabled={isCredentialLoading}
-								onClick={() => void retryRuntimeAccess()}
-							>
-								{isCredentialLoading ? (
-									<Spinner className="size-3.5" />
-								) : (
-									<RefreshCw className="size-3.5" />
-								)}
-								Retry
-							</Button>
+		<>
+			{/* A sibling before the frame: showing or clearing it never remounts the iframe. */}
+			<AgentLowBalanceBanner deployment={deployment} className="shrink-0 px-4 pt-3 lg:px-6" />
+			<LiveToolFrame
+				icon={MonitorPlay}
+				title={browserUiLabel}
+				action={
+					<RuntimeUiAccessDialog
+						deployment={deployment}
+						windowTarget={windowTarget}
+						runtime={runtime}
+						isCredentialLoading={isCredentialLoading}
+						onRetryRuntimeAccess={retryRuntimeAccess}
+					/>
+				}
+			>
+				{!frameCanLoad ? (
+					credentialError !== null ? (
+						<EmptyState
+							icon={AlertCircle}
+							title={runtimeConsoleCopy.openFailed(browserUiLabel)}
+							description={browserHandoffFailureMessage("failed", browserUiLabel)}
+							action={
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									disabled={isCredentialLoading}
+									onClick={() => void retryRuntimeAccess()}
+								>
+									{isCredentialLoading ? (
+										<Spinner className="size-3.5" />
+									) : (
+										<RefreshCw className="size-3.5" />
+									)}
+									Retry
+								</Button>
+							}
+						/>
+					) : (
+						<div role="status" className="flex min-h-0 flex-1">
+							<EmptyState
+								icon={<Spinner className="size-5" />}
+								title={`Opening ${browserUiLabel}…`}
+								description="Requesting secure access from your agent."
+							/>
+						</div>
+					)
+				) : (
+					<iframe
+						key={runtime === "openclaw" || hermesOidc ? attempt : url}
+						src={iframeUrl}
+						loading="eager"
+						className="min-h-0 flex-1 border-0 bg-background"
+						allow="clipboard-read; clipboard-write"
+						title={browserUiLabel}
+						onLoad={
+							runtime === "openclaw"
+								? () => {
+										// A document boundary, never an authentication acknowledgement.
+										setLoadedAttempt(attempt);
+										markFrameLoaded();
+									}
+								: undefined
 						}
 					/>
-				) : (
-					<div role="status" className="flex min-h-0 flex-1">
-						<EmptyState
-							icon={<Spinner className="size-5" />}
-							title={`Opening ${browserUiLabel}…`}
-							description="Requesting secure access from your agent."
-						/>
-					</div>
-				)
-			) : (
-				<iframe
-					key={runtime === "openclaw" || hermesOidc ? attempt : url}
-					src={iframeUrl}
-					loading="eager"
-					className="min-h-0 flex-1 border-0 bg-background"
-					allow="clipboard-read; clipboard-write"
-					title={browserUiLabel}
-					onLoad={
-						runtime === "openclaw"
-							? () => {
-									// A document boundary, never an authentication acknowledgement.
-									setLoadedAttempt(attempt);
-									markFrameLoaded();
-								}
-							: undefined
-					}
-				/>
-			)}
-		</LiveToolFrame>
+				)}
+			</LiveToolFrame>
+		</>
 	);
 }
 

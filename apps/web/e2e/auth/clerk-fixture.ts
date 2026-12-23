@@ -171,5 +171,11 @@ export function useClerk() {
 }
 export function useUser() {
 	const auth = useAuth();
-	return { ...auth, user: auth.userId ? { id: auth.userId } : null };
+	const user = auth.userId && {
+		id: auth.userId,
+		fullName: null,
+		primaryEmailAddress: { emailAddress: `${auth.userId}@example.test` },
+		imageUrl: "",
+	};
+	return { ...auth, user: user || null };
 }

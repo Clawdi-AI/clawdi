@@ -25,6 +25,15 @@ database migration, CI, and implementation details.
   the WCAG AA 4.5:1 contrast minimum, including on the sign-in and sign-up
   pages. The dark theme is unchanged.
 
+- Hovered primary buttons, selected filter chips, the Context label on memories
+  and the step numbers in agent setup now also meet the 4.5:1 contrast minimum in
+  both themes, including on the sign-in and sign-up pages.
+
+- Live chat on the web opens and stays open when it is chosen before the chat
+  widget has finished loading. A chat session left in the browser by another
+  account is cleared before the widget loads. If the widget cannot load, a message
+  says so and offers email support, and choosing Live chat again retries.
+
 - Session uploads keep the API and runtime configuration available during slow
   object storage calls. Uploads release database connections while writing,
   recheck authorization and content ordering before publishing, and return a

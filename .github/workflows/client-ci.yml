@@ -324,6 +324,13 @@ jobs:
           python-version: "3.12"
       - name: Install Hosted browser fixture dependencies
         run: uv sync --project backend --frozen
+      - name: Hosted low balance
+        env:
+          # The Hermes session handoff requires an HTTPS Hosted API origin.
+          E2E_HOSTED_DEPLOY_API_URL: https://api.example.test
+        run: >-
+          bun run --cwd apps/web e2e --config=playwright.hosted.config.ts
+          e2e/hosted-low-balance.pw.ts
       - name: Hosted provider flows
         run: >-
           bun run --cwd apps/web e2e --config=playwright.hosted.config.ts
@@ -331,7 +338,7 @@ jobs:
           e2e/hosted-openclaw.pw.ts e2e/hosted-channels.pw.ts e2e/hosted-rail-nav.pw.ts
           e2e/hosted-channels-providers.pw.ts e2e/hosted-overview-hydration.pw.ts
           e2e/hosted-desktop-shell.pw.ts e2e/hosted-first-task.pw.ts
-          --grep "Inside Clawdi Desktop|deploy wizard creates|cardless trial stays cardless|cold load hydrates without a mismatch|Clawdi AI model selection|provider creation stays|Custom model ownership|renaming a native|editing and rotating an agent-owned|popular BYOK|native BYOK saves|hosted-first-task"
+          --grep "Inside Clawdi Desktop|deploy wizard creates|cardless trial stays cardless|cold load hydrates without a mismatch|Clawdi AI model selection|provider creation stays|Custom model ownership|renaming a native|editing and rotating an agent-owned|popular BYOK|native BYOK saves|hosted-first-task|after a pending 412|credentials delayed across|Help opens Chatwoot live chat"
       # Follow GitHub's documented artifact pattern: upload on every non-cancelled run.
       - name: Upload auth Playwright report and traces
         if: ${{ !cancelled() }}

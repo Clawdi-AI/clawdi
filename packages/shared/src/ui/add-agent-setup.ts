@@ -32,7 +32,7 @@ export const addAgentSetupClasses = {
 	commandRow: "mt-1 flex items-center gap-1.5 rounded-md border bg-muted/30 px-3 py-1.5",
 	command: "min-w-0 flex-1 overflow-x-auto font-mono text-xs",
 	stepNumber:
-		"flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary",
+		"flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/5 text-xs font-semibold text-primary",
 } as const;
 
 /** Add agent hand-off to Clawdi Desktop and its `/desktop/connect` launch page. */

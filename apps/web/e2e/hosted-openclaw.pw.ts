@@ -222,7 +222,10 @@ test("OpenClaw retries a new resource version after a pending 412 without replac
 		await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 31_000));
 		await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 		// The title confirms React has observed this inventory snapshot, not just its HTTP response.
-		await expect(page.locator("main h1")).toHaveText(deployment.resource.name);
+		// By role: the retained OpenClaw surface keeps its own hidden h1 on other sections.
+		await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText(
+			deployment.resource.name,
+		);
 	};
 	const navigate = (section: string) =>
 		page
@@ -279,6 +282,107 @@ test("OpenClaw retries a new resource version after a pending 412 without replac
 		release();
 	}
 });
+
+for (const change of ["version", "generation"] as const) {
+	test(`OpenClaw credentials delayed across a ${change} change end in the current access`, async ({
+		page,
+		context,
+	}) => {
+		const deployment = mutationDeploymentReadFixture({
+			...railHostedDeployment,
+			openclaw_control_ui_url: "https://runtime.example/",
+			config_info: { ...railHostedDeployment.config_info, runtime: "openclaw" },
+		});
+		deployment.resource.metadata.resourceVersion = "rv_initial";
+		const requests: Array<string | undefined> = [];
+		const documents: string[] = [];
+		const firstResponse = Promise.withResolvers<void>();
+		await stubHostedApi(page, {
+			deployments: [deployment],
+			cloudAgentNotFoundIds: [railHostedEnvironmentId],
+		});
+		await context.route("https://runtime.example/**", (route) => {
+			if (route.request().isNavigationRequest()) documents.push(route.request().url());
+			return route.fulfill({
+				contentType: "text/html",
+				body: "<!doctype html><textarea></textarea>",
+			});
+		});
+		await page.route(`${DEPLOY_API}/v2/deployments/*/runtime-ui/credentials`, async (route) => {
+			const attempt = requests.push(route.request().headers()["if-match"]);
+			// Hosted checks the version again before answering, so a 200 names the requested one.
+			const version = deployment.resource.metadata.resourceVersion;
+			if (attempt === 1) await firstResponse.promise;
+			return route.fulfill({
+				json: {
+					runtime: "openclaw",
+					auth_mode: "openclaw_token",
+					url: "https://runtime.example/",
+					deployment_resource_version: version,
+					token: `token-${attempt}`,
+					handoff_url: `https://runtime.example/#bootstrapToken=handoff-${attempt}&bootstrapProfile=owner`,
+				},
+			});
+		});
+		const update = async (
+			version: string,
+			generation = deployment.resource.metadata.generation,
+		) => {
+			const { metadata, status } = deployment.resource;
+			if (!status) throw new Error("Expected a deployment status.");
+			metadata.resourceVersion = version;
+			metadata.generation = generation;
+			status.observedGeneration = generation;
+			status.driver_acknowledged_generation = generation;
+			status.driver_applied_generation = generation;
+			for (const condition of status.conditions) condition.observedGeneration = generation;
+			deployment.resource.name = `Agent ${version}`;
+			await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 31_000));
+			await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+			await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText(
+				deployment.resource.name,
+			);
+		};
+		const iframe = page.locator('iframe[title="OpenClaw Control UI"]');
+		const handoff = (attempt: number) =>
+			`https://runtime.example/#bootstrapToken=handoff-${attempt}&bootstrapProfile=owner`;
+		try {
+			await page.goto(`/agents/${railHostedEnvironmentId}`);
+			await expect.poll(() => requests).toEqual(['"rv_initial"']);
+			await update(
+				"rv_next",
+				deployment.resource.metadata.generation + (change === "generation" ? 1 : 0),
+			);
+			// Access rotates only with a new generation, which remounts the console and asks again.
+			const current = change === "generation" ? 2 : 1;
+			const expected = ['"rv_initial"', '"rv_next"'].slice(0, current);
+			await expect.poll(() => requests).toEqual(expected);
+			if (change === "generation") await expect(iframe).toHaveAttribute("src", handoff(2));
+			const settled = page.waitForResponse(
+				async (response) =>
+					response.url().endsWith("/runtime-ui/credentials") &&
+					response.request().headers()["if-match"] === '"rv_initial"',
+			);
+			firstResponse.resolve();
+			await settled;
+			await expect(iframe).toHaveAttribute("src", handoff(current));
+			await page
+				.getByTestId("app-sidebar")
+				.locator(`a[href="/agents/${railHostedEnvironmentId}/console"]`)
+				.click();
+			const draft = page.frameLocator('iframe[title="OpenClaw Control UI"]').locator("textarea");
+			await draft.fill("unsent draft");
+			await page.getByTestId("app-sidebar").getByRole("link", { name: "Overview" }).click();
+			await update("rv_cosmetic");
+			await expect(iframe).toHaveAttribute("src", handoff(current));
+			await expect(draft).toHaveValue("unsent draft");
+			expect(requests).toEqual(expected);
+			expect(documents).toHaveLength(1);
+		} finally {
+			firstResponse.resolve();
+		}
+	});
+}
 
 for (const viewport of [
 	{ width: 1440, height: 900 },
