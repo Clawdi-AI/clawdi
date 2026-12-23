@@ -4,6 +4,8 @@ import { isOverviewPath } from "@/lib/navigation-model";
 const POSTHOG_PROXY_PATH = "/_cdi/px";
 const POSTHOG_PROPERTY_DENYLIST = ["auth", "cookie", "password", "secret"];
 const SAFE_PROPERTY_KEYS = new Set([
+	// Public project key. The SDK drops any event whose `token` was removed.
+	"token",
 	"distinct_id",
 	"$anon_distinct_id",
 	"$device_id",
@@ -68,17 +70,50 @@ export function safeEventProperties(
 			delete safe.$host;
 		}
 	}
-	const person = properties.$set;
+	const person = safePersonProperties(properties.$set);
+	if (person) safe.$set = person;
+	return safe;
+}
+
+function safePersonProperties(person: unknown): { clerk_id: string } | undefined {
 	if (
 		person &&
 		typeof person === "object" &&
 		"clerk_id" in person &&
 		typeof person.clerk_id === "string"
 	) {
-		safe.$set = { clerk_id: person.clerk_id };
+		return { clerk_id: person.clerk_id };
 	}
-	return safe;
+	return undefined;
 }
+
+/**
+ * The SDK adds first-touch person properties to the event's top-level
+ * `$set_once`, including raw URLs, referrers and ad click IDs. Keep only bounded
+ * inputs of PostHog's channel rules: https://posthog.com/docs/data/channel-type
+ */
+function safeInitialProperties(
+	setOnce: Record<string, unknown> | undefined,
+): Record<string, string> | undefined {
+	if (!setOnce) return undefined;
+	const safe: Record<string, string> = {};
+	const domain = setOnce.$initial_referring_domain;
+	if (domain === "$direct") {
+		safe.$initial_referring_domain = domain;
+	} else if (typeof domain === "string") {
+		try {
+			safe.$initial_referring_domain = new URL(`https://${domain}`).hostname;
+		} catch {
+			/* Never forward a value that is not a hostname. */
+		}
+	}
+	for (const key of ["$initial_utm_source", "$initial_utm_medium", "$initial_utm_campaign"]) {
+		const value = setOnce[key];
+		if (typeof value === "string" && /^[a-z0-9._-]{1,64}$/i.test(value)) safe[key] = value;
+	}
+	return Object.keys(safe).length > 0 ? safe : undefined;
+}
+
 const HOSTED_BUILD_FLAG = import.meta.env.VITE_CLAWDI_HOSTED === "true";
 const DEFAULT_POSTHOG_TOKEN = import.meta.env.VITE_POSTHOG_TOKEN;
 
@@ -132,6 +167,9 @@ export function initHostedPostHog({
 		property_denylist: POSTHOG_PROPERTY_DENYLIST,
 		// Run only the bundled SDK; never load remote PostHog scripts or the toolbar.
 		disable_external_dependency_loading: true,
+		// No feature uses flags or remote config, and `/flags` requests bypass
+		// `before_send` with raw first-visit URLs, referrers and ad click IDs.
+		advanced_disable_flags: true,
 		before_send: (event) => {
 			if (!isHostedPostHogEnabled({ isHosted, token })) return null;
 			const url = event?.properties?.$current_url;
@@ -154,6 +192,8 @@ export function initHostedPostHog({
 			return {
 				...event,
 				properties: safeEventProperties(properties, event.event, pathname),
+				$set: safePersonProperties(event.$set),
+				$set_once: safeInitialProperties(event.$set_once),
 			};
 		},
 	});

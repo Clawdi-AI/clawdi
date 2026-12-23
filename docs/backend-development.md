@@ -1210,6 +1210,17 @@ referrers, DOM text, IPs and arbitrary properties. `$host` is a hostname only;
 Person identity retains only `clerk_id`; backend Hosted owns profile enrichment.
 The final property filter preserves the SDK's `$process_person_profile` boolean
 so `person_profiles: "identified_only"` also applies to anonymous pageviews.
+It also keeps `token`, the public project key: the SDK drops any event without it.
+The same hook filters top-level `$set` to `clerk_id` and `$set_once` to
+first-touch channel fields: `$initial_referring_domain` (hostname or `$direct`),
+`$initial_utm_source`, `$initial_utm_medium` and `$initial_utm_campaign` (at most
+64 letters, digits, `.`, `_` or `-`; other values are dropped). Raw initial URLs,
+paths, full referrers, search terms and ad click IDs are removed. The
+remaining fields are inputs of PostHog's [channel types](https://posthog.com/docs/data/channel-type).
+`advanced_disable_flags: true` stops the SDK's `/flags` and remote config
+requests: `/flags` bypasses this filter and carries raw first-visit data. Feature
+flags, experiments, surveys and settings enabled remotely in PostHog therefore do
+not work in web. Enabling them needs a new privacy review.
 
 The three successful-sync callers hold the Session row lock and use durable
 `first_synced_at` evidence. Snapshot batch hash changes can clear
