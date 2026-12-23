@@ -19,6 +19,7 @@ from app.services.whatsapp_native_transport import (
     WhatsAppNativeRelayRequest,
     WhatsAppProviderTransportAdapter,
     WhatsAppRejectedProviderEvent,
+    WhatsAppSidecarProtocolError,
     WhatsAppSidecarUnavailableError,
     _provider_message_event,
     _sidecar_account_lid,
@@ -143,7 +144,7 @@ async def test_sidecar_service_reuses_one_http_pool_for_concurrent_session_views
                     "packageName": "@whiskeysockets/baileys",
                     "packageVersion": "7.0.0-rc14",
                     "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
-                    "version": [2, 3000, 1043857760],
+                    "version": [2, 3000, 1060042243],
                 },
             },
         )
@@ -175,6 +176,61 @@ async def test_sidecar_service_reuses_one_http_pool_for_concurrent_session_views
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("web_build", "accepted"),
+    [(1060042243, True), (1043857760, True), (1035194821, False)],
+)
+async def test_sidecar_client_accepts_only_audited_web_versions(web_build: int, accepted: bool):
+    release = {
+        "packageName": "@whiskeysockets/baileys",
+        "packageVersion": "7.0.0-rc14",
+        "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
+        "version": [2, 3000, web_build],
+    }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/health":
+            return httpx.Response(
+                200,
+                json={
+                    "schemaVersion": "clawdi.whatsapp.sidecar-health.v1",
+                    "ready": True,
+                    "activeSessions": 0,
+                    "advertisedRelease": release,
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "status": "stopped",
+                "connected": False,
+                "registered": False,
+                "sessionId": str(TEST_ACCOUNT_ID),
+                "advertisedRelease": release,
+            },
+        )
+
+    config = WhatsAppBaileysSidecarConfig(
+        account_id=TEST_ACCOUNT_ID,
+        base_url="http://127.0.0.1:43191",
+        api_token="sidecar-secret",
+    )
+    async with httpx.AsyncClient(
+        base_url=config.base_url,
+        transport=httpx.MockTransport(handler),
+    ) as http_client:
+        client = WhatsAppBaileysSidecarClient(config, http_client=http_client)
+        if accepted:
+            assert await client.service_ready() is True
+            assert (await client.health()).registered is False
+        else:
+            with pytest.raises(WhatsAppSidecarProtocolError):
+                await client.service_ready()
+            with pytest.raises(WhatsAppSidecarProtocolError):
+                await client.health()
+
+
+@pytest.mark.asyncio
 async def test_whatsapp_baileys_sidecar_client_uses_internal_contract():
     requests: list[httpx.Request] = []
 
@@ -193,7 +249,7 @@ async def test_whatsapp_baileys_sidecar_client_uses_internal_contract():
                         "packageName": "@whiskeysockets/baileys",
                         "packageVersion": "7.0.0-rc14",
                         "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
-                        "version": [2, 3000, 1043857760],
+                        "version": [2, 3000, 1060042243],
                     },
                     "user": {
                         "id": "15551234567:17@s.whatsapp.net",
@@ -566,7 +622,7 @@ async def test_whatsapp_sidecar_client_uses_authenticated_strict_unix_socket() -
                     "packageName": "@whiskeysockets/baileys",
                     "packageVersion": "7.0.0-rc14",
                     "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
-                    "version": [2, 3000, 1043857760],
+                    "version": [2, 3000, 1060042243],
                 },
             }
         ).encode()

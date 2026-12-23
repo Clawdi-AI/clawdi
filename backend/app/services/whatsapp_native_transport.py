@@ -62,12 +62,17 @@ _PAIRING_RETRY_PATH = "/v1/pairing/retry"
 _PAIRING_RECOVER_PATH = "/v1/pairing/recover"
 _MAX_PAIRING_JSON_BYTES = 128 * 1024
 _PAIRING_ACTIONS = frozenset({"qr", "code", "cancel", "logout", "retry", "recover"})
-_EXPECTED_BAILEYS_RELEASE = {
-    "packageName": "@whiskeysockets/baileys",
-    "packageVersion": "7.0.0-rc14",
-    "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
-    "version": [2, 3000, 1043857760],
-}
+# The backend and sidecar deploy and roll back separately, so accept the current
+# and the previous WhatsApp Web version of the same audited Baileys release.
+_ACCEPTED_BAILEYS_RELEASES = tuple(
+    {
+        "packageName": "@whiskeysockets/baileys",
+        "packageVersion": "7.0.0-rc14",
+        "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
+        "version": [2, 3000, web_build],
+    }
+    for web_build in (1060042243, 1043857760)
+)
 _WHATSAPP_PN_JID = re.compile(r"^([1-9][0-9]{6,14})(?::([1-9][0-9]{0,2}))?@s\.whatsapp\.net$")
 
 WhatsAppSidecarRuntimeStatus = Literal[
@@ -281,7 +286,7 @@ class WhatsAppBaileysSidecarClient:
             or not isinstance(active_sessions, int)
             or isinstance(active_sessions, bool)
             or active_sessions < 0
-            or payload.get("advertisedRelease") != _EXPECTED_BAILEYS_RELEASE
+            or payload.get("advertisedRelease") not in _ACCEPTED_BAILEYS_RELEASES
         ):
             raise WhatsAppSidecarProtocolError("unexpected Baileys sidecar service identity")
         return True
@@ -299,7 +304,10 @@ class WhatsAppBaileysSidecarClient:
                 )
             except ValueError:
                 session_matches = False
-            if not session_matches or payload.get("advertisedRelease") != _EXPECTED_BAILEYS_RELEASE:
+            if (
+                not session_matches
+                or payload.get("advertisedRelease") not in _ACCEPTED_BAILEYS_RELEASES
+            ):
                 raise WhatsAppSidecarProtocolError("unexpected Baileys sidecar identity")
             connected = _required_bool(payload, "connected")
             health = WhatsAppSidecarHealth(

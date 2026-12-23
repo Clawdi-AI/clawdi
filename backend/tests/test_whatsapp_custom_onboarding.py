@@ -1216,7 +1216,7 @@ async def test_sidecar_client_accepts_only_the_pinned_narrow_pairing_contract() 
                         "packageName": "@whiskeysockets/baileys",
                         "packageVersion": "7.0.0-rc14",
                         "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
-                        "version": [2, 3000, 1043857760],
+                        "version": [2, 3000, 1060042243],
                     },
                 },
             )
@@ -1232,7 +1232,7 @@ async def test_sidecar_client_accepts_only_the_pinned_narrow_pairing_contract() 
                         "packageName": "@whiskeysockets/baileys",
                         "packageVersion": "7.0.0-rc14",
                         "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
-                        "version": [2, 3000, 1043857760],
+                        "version": [2, 3000, 1060042243],
                     },
                 },
             )
