@@ -26,6 +26,10 @@ database migration, CI, and implementation details.
   and the step numbers in agent setup now also meet the 4.5:1 contrast minimum in
   both themes, including on the sign-in and sign-up pages.
 
+- Live chat on the web opens and stays open when it is chosen before the chat
+  widget has finished loading. A chat session left in the browser by another
+  account is cleared before the widget loads.
+
 - Session uploads keep the API and runtime configuration available during slow
   object storage calls. Uploads release database connections while writing,
   recheck authorization and content ordering before publishing, and return a

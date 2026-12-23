@@ -50,23 +50,95 @@ export const CHATWOOT_LIVE_CHAT_AVAILABLE =
 	import.meta.env.VITE_CLAWDI_HOSTED === "true" &&
 	Boolean(import.meta.env.VITE_CHATWOOT_BASE_URL && import.meta.env.VITE_CHATWOOT_WEBSITE_TOKEN);
 
-function whenChatwootReady(run: (chatwoot: ChatwootApi) => void): void {
-	if (window.$chatwoot?.hasLoaded) {
-		run(window.$chatwoot);
-		return;
-	}
-	window.addEventListener(
-		"chatwoot:ready",
-		() => {
-			if (window.$chatwoot) run(window.$chatwoot);
-		},
-		{ once: true },
-	);
+type ChatwootOpen = (chatwoot: ChatwootApi) => void;
+
+const WIDGET_FRAME_ID = "chatwoot_live_chat_widget";
+const SESSION_USER_KEY = "clawdi.chatwoot-session-user";
+
+let acceptingOpens = false;
+let pendingOpen: ChatwootOpen | null = null;
+let signedInUserId: string | null = null;
+// The user whose contact and conversation the loaded widget holds.
+let sessionUserId: string | null = null;
+let widgetReload: Promise<void> = Promise.resolve();
+
+function requestOpen(open: ChatwootOpen): void {
+	if (acceptingOpens && window.$chatwoot) open(window.$chatwoot);
+	else pendingOpen = open;
 }
 
-/** Opens the widget, waiting for `chatwoot:ready` when the SDK is still loading. */
+/** Lets clicks open the widget, starting with one made before it was ready. */
+export function acceptChatwootOpens(): () => void {
+	acceptingOpens = true;
+	const open = pendingOpen;
+	pendingOpen = null;
+	if (open && window.$chatwoot) open(window.$chatwoot);
+	return () => {
+		acceptingOpens = false;
+	};
+}
+
+/** A click waiting for the widget belongs to the user who made it. */
+export function trackChatwootUser(userId: string | null): void {
+	if (signedInUserId !== null && signedInUserId !== userId) pendingOpen = null;
+	signedInUserId = userId;
+}
+
+function rememberSessionUser(userId: string | null): void {
+	sessionUserId = userId;
+	try {
+		if (userId === null) window.localStorage.removeItem(SESSION_USER_KEY);
+		else window.localStorage.setItem(SESSION_USER_KEY, userId);
+	} catch {
+		// Without storage, the next page load starts a new widget session.
+	}
+}
+
+function storedSessionUser(): string | null {
+	try {
+		return window.localStorage.getItem(SESSION_USER_KEY);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Run before the SDK loads. The SDK restores the last conversation from its cookies before
+ * `setUser` can rebind the contact, so cookies left by another user are removed first.
+ */
+export function prepareChatwootSession(websiteToken: string): void {
+	if (signedInUserId === null || storedSessionUser() !== signedInUserId) {
+		for (const name of ["cw_conversation", `cw_user_${websiteToken}`]) {
+			// biome-ignore lint/suspicious/noDocumentCookie: The Cookie Store API is not available in every supported browser.
+			document.cookie = `${name}=; Max-Age=0; path=/`;
+		}
+	}
+	rememberSessionUser(signedInUserId);
+}
+
+/** Resolves once the loaded widget holds no other user's session. */
+export function claimChatwootSession(userId: string | null): Promise<void> {
+	if (sessionUserId !== userId) {
+		reloadWidget();
+		rememberSessionUser(userId);
+	}
+	return widgetReload;
+}
+
+function reloadWidget(): void {
+	const frame = document.getElementById(WIDGET_FRAME_ID);
+	// The SDK announces `chatwoot:ready` only once, so a reset is tracked by its frame.
+	if (frame) {
+		widgetReload = new Promise((resolve) => {
+			frame.addEventListener("load", () => resolve(), { once: true });
+		});
+	}
+	window.$chatwoot?.reset();
+}
+
+/** Opens the widget, once it is ready for the signed-in user. */
 export function openChatwoot(): void {
-	whenChatwootReady((chatwoot) => chatwoot.toggle("open"));
+	requestOpen((chatwoot) => chatwoot.toggle("open"));
 }
 
 /**
@@ -77,7 +149,7 @@ export function openChatwootWithContext(context: {
 	conversationAttributes: Record<string, string | number>;
 	label: string;
 }): void {
-	whenChatwootReady((chatwoot) => {
+	requestOpen((chatwoot) => {
 		try {
 			chatwoot.setConversationCustomAttributes(context.conversationAttributes);
 			chatwoot.setLabel(context.label);
@@ -90,8 +162,10 @@ export function openChatwootWithContext(context: {
 
 /** Chatwoot's documented logout step: clears the widget contact and conversation cookies. */
 export function resetChatwoot(): void {
-	if (typeof window === "undefined" || !window.$chatwoot?.hasLoaded) return;
-	window.$chatwoot.reset();
+	if (typeof window === "undefined") return;
+	pendingOpen = null;
+	rememberSessionUser(null);
+	if (window.$chatwoot?.hasLoaded) reloadWidget();
 }
 
 declare global {
