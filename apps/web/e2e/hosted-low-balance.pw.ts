@@ -43,6 +43,7 @@ async function stubWalletBalance(page: Page, initial: string | null, state = wal
 test("low balance shows on an agent's Overview only below $2 and opens the wallet", async ({
 	page,
 }) => {
+	test.setTimeout(120_000);
 	await page.clock.install();
 	await stubHostedApi(page, {
 		deployments: [railHostedDeployment],
@@ -50,7 +51,10 @@ test("low balance shows on an agent's Overview only below $2 and opens the walle
 	});
 	const wallet = await stubWalletBalance(page, "2.00");
 	await page.goto(`/agents/${railHostedEnvironmentId}`);
-	await expect(page.getByTestId("global-wallet-balance")).toContainText("$2.00");
+	// The first page load also waits for the cold dev server to compile this route.
+	await expect(page.getByTestId("global-wallet-balance")).toContainText("$2.00", {
+		timeout: 60_000,
+	});
 	await expect(banner(page, LOW)).toHaveCount(0);
 	await wallet.set("1.99");
 	await expect(banner(page, LOW)).toContainText("You have about $1.99 left.");
