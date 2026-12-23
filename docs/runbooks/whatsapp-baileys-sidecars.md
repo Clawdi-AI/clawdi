@@ -265,10 +265,10 @@ The channel worker reports to Sentry when `SENTRY_DSN` is set, with the same
 privacy settings as the API. A shared account that cannot attach logs an ERROR:
 `WhatsApp managed account <id> is not safe to attach: <reason>`. A provider logout
 alerts at once. Any other outage alerts after ten minutes, so a deploy or a short
-reconnect stays quiet. The alert repeats every six hours, and all reasons,
-workers and restarts share one Sentry issue per account. `attachment recovered`
-ends the outage. Route the issue to an owner and notify on repeats, not only on
-the first occurrence.
+reconnect stays quiet. The alert repeats every six hours, and once more after a
+worker restart if the outage is still going on. All of these events share one
+Sentry issue per account. `attachment recovered` ends the outage. Route the issue
+to an owner and notify on repeats, not only on the first occurrence.
 
 - `remote_logged_out`: WhatsApp ended the session. It needs explicit re-pairing.
 - `physical_auth_unavailable`: the session is unregistered, disconnected or

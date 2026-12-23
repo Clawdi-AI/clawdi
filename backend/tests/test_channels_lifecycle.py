@@ -79,6 +79,7 @@ from app.services.whatsapp_baileys import (
 from app.services.whatsapp_native_transport import (
     WhatsAppProviderMessageEvent,
     WhatsAppSidecarHealth,
+    WhatsAppSidecarRuntimeStatus,
     WhatsAppSidecarUnavailableError,
 )
 from app.services.whatsapp_provider_bridge import (
@@ -4715,29 +4716,38 @@ async def test_whatsapp_pair_code_returns_click_to_chat_for_bound_public_managed
     assert "s.whatsapp.net" not in response.text
 
 
+def _linked_whatsapp_health(
+    status: WhatsAppSidecarRuntimeStatus, reason: str | None
+) -> WhatsAppSidecarHealth:
+    return WhatsAppSidecarHealth(
+        status=status,
+        connected=False,
+        registered=True,
+        account_jid="15551234567:17@s.whatsapp.net",
+        account_lid="900000000000001:17@lid",
+        last_disconnect_reason=reason,
+    )
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "health",
     [
         # Quarantined after a provider 401: the saved identity stays registered.
-        WhatsAppSidecarHealth(
-            status="disconnected",
-            connected=False,
-            registered=True,
-            account_jid="15551234567:17@s.whatsapp.net",
-            account_lid="900000000000001:17@lid",
-            last_disconnect_reason="remote_logged_out",
-        ),
+        _linked_whatsapp_health("disconnected", "remote_logged_out"),
         WhatsAppSidecarHealth(status="pairing_qr", connected=False, registered=False),
-        WhatsAppSidecarHealth(
-            status="disconnected",
-            connected=False,
-            registered=True,
-            account_lid="900000000000001:17@lid",
-            last_disconnect_reason="non_transient_disconnect",
+        *(
+            _linked_whatsapp_health("disconnected", reason)
+            for reason in (
+                "auth_state_persistence_failed",
+                "non_transient_disconnect",
+                "pairing_socket_stop_unconfirmed",
+                "provider_inbox_persistence_failed",
+                "provider_retry_state_persistence_failed",
+            )
         ),
     ],
-    ids=["logged-out", "unregistered", "terminal-disconnect"],
+    ids=lambda health: health.last_disconnect_reason or "unregistered",
 )
 async def test_shared_whatsapp_outage_refuses_pair_codes_and_keeps_bindings(
     client: httpx.AsyncClient,
@@ -4803,20 +4813,30 @@ _UNREACHABLE = WhatsAppSidecarUnavailableError("unavailable")
         (_WhatsAppPairLinkSidecar(_UNREACHABLE), True),
         (_HangingWhatsAppSidecar(_UNREACHABLE), True),
         (_WhatsAppPairLinkSidecar(_UNREACHABLE), False),
+        (_WhatsAppPairLinkSidecar(_linked_whatsapp_health("disconnected", "428")), True),
+        (
+            _WhatsAppPairLinkSidecar(_linked_whatsapp_health("disconnected", "connect ETIMEDOUT")),
+            True,
+        ),
+        # A manual retry keeps the previous reason until it connects.
         (
             _WhatsAppPairLinkSidecar(
-                WhatsAppSidecarHealth(
-                    status="disconnected",
-                    connected=False,
-                    registered=True,
-                    account_lid="900000000000001:17@lid",
-                    last_disconnect_reason="428",
-                )
+                _linked_whatsapp_health("connecting", "non_transient_disconnect")
             ),
             True,
         ),
+        # Only a sidecar that is shutting down reports a linked session as stopped.
+        (_WhatsAppPairLinkSidecar(_linked_whatsapp_health("stopped", None)), True),
     ],
-    ids=["unreachable", "timeout", "no-registry", "reconnecting"],
+    ids=[
+        "unreachable",
+        "timeout",
+        "no-registry",
+        "provider-code",
+        "reconnect-error",
+        "manual-retry",
+        "sidecar-stopping",
+    ],
 )
 async def test_shared_whatsapp_pairing_continues_when_health_is_inconclusive(
     client: httpx.AsyncClient,

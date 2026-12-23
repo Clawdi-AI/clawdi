@@ -58,6 +58,19 @@ _E164_DIGITS = re.compile(r"^[1-9][0-9]{6,14}$")
 _ALLOCATION_LOCK_ID = 8_071_323_912
 _LOGOUT_RECOVERY_TTL_SECONDS = 10.0
 _MANAGED_PAIR_HEALTH_TIMEOUT_SECONDS = 2.0
+# Every `fatalReason` in packages/whatsapp-baileys-sidecar/src/runtime.ts: after
+# these the sidecar stops reconnecting. Any other reason, including the raw error
+# text that `scheduleReconnect` stores, belongs to a retry that can still succeed.
+_SIDECAR_TERMINAL_DISCONNECT_REASONS = frozenset(
+    {
+        "auth_state_persistence_failed",
+        "non_transient_disconnect",
+        "pairing_socket_stop_unconfirmed",
+        "provider_inbox_persistence_failed",
+        "provider_retry_state_persistence_failed",
+        "remote_logged_out",
+    }
+)
 _WhatsAppRepairReason = Literal["missing_lid", "remote_logged_out", "unregistered"]
 _UNRELEASED_SESSION_STATES = (*WHATSAPP_ONBOARDING_ACTIVE_STATES, WHATSAPP_ONBOARDING_STATE_ERROR)
 _REPAIR_IN_PROGRESS_STATES = (
@@ -681,7 +694,7 @@ async def require_whatsapp_managed_pair_ready(
         return None
     # A logged-out session keeps reporting its saved identity as registered,
     # so registration alone does not prove that the bot is usable.
-    if _repair_reason(health) is None and (health.connected or _is_reconnecting(health)):
+    if _repair_reason(health) is None and not _has_stopped_reconnecting(health):
         return health
     raise HTTPException(
         status_code=status.HTTP_409_CONFLICT,
@@ -695,13 +708,17 @@ async def require_whatsapp_managed_pair_ready(
     )
 
 
-def _is_reconnecting(health: WhatsAppSidecarHealth) -> bool:
-    """The sidecar retries provider status codes; named reasons are terminal."""
+def _has_stopped_reconnecting(health: WhatsAppSidecarHealth) -> bool:
+    """Whether a linked session is down for good.
 
-    if health.status in {"starting", "connecting"}:
-        return True
-    reason = health.last_disconnect_reason
-    return health.status == "disconnected" and (reason is None or reason.isdecimal())
+    A manual retry keeps the old reason while it connects, so the reason counts
+    only while the session is disconnected.
+    """
+
+    return (
+        health.status == "disconnected"
+        and health.last_disconnect_reason in _SIDECAR_TERMINAL_DISCONNECT_REASONS
+    )
 
 
 def _repair_reason(health: WhatsAppSidecarHealth) -> _WhatsAppRepairReason | None:

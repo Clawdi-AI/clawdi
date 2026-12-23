@@ -421,8 +421,9 @@ class ConfiguredWhatsAppSidecarRegistry(ConfiguredWhatsAppSidecarClientPool):
         """Alert once an outage is real, then repeat while the account stays down.
 
         Sentry captures ERROR records. A provider logout cannot recover by itself,
-        so it alerts at once. The fingerprint keeps every reason, worker process
-        and restart in one Sentry issue per account.
+        so it alerts at once. This state is per process: a restarted worker alerts
+        again for an outage that is still going on. The fingerprint groups all of
+        these events into one Sentry issue per account.
         """
 
         now = time.monotonic()
