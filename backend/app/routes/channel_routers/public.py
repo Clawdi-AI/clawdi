@@ -160,9 +160,10 @@ from app.services.whatsapp_baileys import ensure_whatsapp_agent_credential
 from app.services.whatsapp_device_onboarding import (
     require_whatsapp_custom_link_ready,
     require_whatsapp_logout_for_archive,
+    require_whatsapp_managed_pair_ready,
 )
 from app.services.whatsapp_native_transport import (
-    WhatsAppSidecarError,
+    WhatsAppSidecarHealth,
     whatsapp_phone_number_from_pn_jid,
 )
 from app.services.whatsapp_sidecar_registry import get_active_whatsapp_sidecar_clients
@@ -782,43 +783,21 @@ async def delete_channel(
     await db.commit()
 
 
-async def _whatsapp_pair_deep_link(
+def _whatsapp_pair_deep_link(
     account: ChannelAccount,
     *,
+    health: WhatsAppSidecarHealth | None,
     pairing_command: str,
 ) -> str | None:
-    if (
-        account.provider != CHANNEL_PROVIDER_WHATSAPP
-        or account.visibility != CHANNEL_VISIBILITY_PUBLIC
-        or account.user_id is not None
-    ):
+    if health is None:
         return None
     config = account.config if isinstance(account.config, dict) else {}
-    configured_revision = config.get("sidecar_config_revision")
-    if config.get("connection_mode") != "baileys_managed" or not isinstance(
-        configured_revision, str
-    ):
-        return None
     stored_phone_number = config.get("phone_number")
-    if isinstance(stored_phone_number, str):
-        trusted_phone_number = whatsapp_phone_number_from_pn_jid(
-            f"{stored_phone_number}@s.whatsapp.net"
-        )
-        if trusted_phone_number is not None:
-            return f"https://wa.me/{trusted_phone_number}?text={quote(pairing_command, safe='')}"
-    registry = get_active_whatsapp_sidecar_clients()
-    if registry is None or registry.session_revision(account.id) != configured_revision:
-        return None
-    client = registry.session_client(account.id)
-    if client is None:
-        return None
-    try:
-        health = await client.health()
-    except WhatsAppSidecarError:
-        return None
-    if not health.registered:
-        return None
-    phone_number = whatsapp_phone_number_from_pn_jid(health.account_jid)
+    phone_number = (
+        whatsapp_phone_number_from_pn_jid(f"{stored_phone_number}@s.whatsapp.net")
+        if isinstance(stored_phone_number, str)
+        else None
+    ) or whatsapp_phone_number_from_pn_jid(health.account_jid)
     if phone_number is None:
         return None
     return f"https://wa.me/{phone_number}?text={quote(pairing_command, safe='')}"
@@ -833,6 +812,10 @@ async def create_channel_pair_code(
 ) -> ChannelPairCodeResponse:
     account = await get_usable_channel_account(db, account_id=account_id, user_id=auth.user_id)
     await require_whatsapp_custom_link_ready(
+        account,
+        registry=get_active_whatsapp_sidecar_clients(),
+    )
+    managed_whatsapp_health = await require_whatsapp_managed_pair_ready(
         account,
         registry=get_active_whatsapp_sidecar_clients(),
     )
@@ -921,7 +904,11 @@ async def create_channel_pair_code(
     deep_link = (
         f"https://t.me/{bot_username}?start={quote(created.code, safe='')}"
         if bot_username is not None
-        else await _whatsapp_pair_deep_link(account, pairing_command=pairing_command)
+        else _whatsapp_pair_deep_link(
+            account,
+            health=managed_whatsapp_health,
+            pairing_command=pairing_command,
+        )
     )
     return ChannelPairCodeResponse(
         id=created.pair_code.id,

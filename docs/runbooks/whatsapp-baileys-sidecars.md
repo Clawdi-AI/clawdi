@@ -260,3 +260,18 @@ Monitor the accessory health and restart count, active session count,
 per-session connection state, provider inbox depth, ingress pump errors, disk
 space, SQLite integrity failures, and backup age. Keep the UDS mount
 backend-only, rotate the singleton bearer deliberately, and never log it.
+
+The channel worker logs an ERROR, which Sentry captures when `SENTRY_DSN` is
+set, when a shared account cannot attach: `WhatsApp managed account <id> is not
+safe to attach: <reason>`. It repeats every six hours while the outage lasts and
+logs `attachment recovered` once the account attaches again. Route the event to
+an owner and notify on repeats, not only on the first occurrence.
+
+- `remote_logged_out`: WhatsApp ended the session. It needs explicit re-pairing.
+- `physical_auth_unavailable`: the session is unregistered, disconnected or
+  unreachable. Check the sidecar first.
+- `invalid_physical_identity`: the account's sidecar configuration is wrong.
+
+Until the account is connected again, the API refuses new pair codes and `wa.me`
+links for it with `409 whatsapp_shared_bot_unavailable`. Existing links and
+bindings stay unchanged and resume after recovery.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections import OrderedDict
 from collections.abc import Callable
 from typing import Literal, Protocol
@@ -55,6 +56,7 @@ _UNRELEASED_STATES = (
     WHATSAPP_ONBOARDING_STATE_ERROR,
 )
 _PROVIDER_EVENTS_WAIT_MS = 8_000
+_MANAGED_OUTAGE_ALERT_INTERVAL_SECONDS = 6 * 60 * 60.0
 _PROVIDER_INGRESS_RETRY_INITIAL_SECONDS = 1.0
 _PROVIDER_INGRESS_RETRY_MAX_SECONDS = 60.0
 _PROVIDER_INGRESS_EMPTY_POLL_DELAY_SECONDS = 0.1
@@ -278,7 +280,8 @@ class ConfiguredWhatsAppSidecarRegistry(ConfiguredWhatsAppSidecarClientPool):
             client_factory=client_factory,
         )
         self._bound_managed_accounts: set[UUID] = set()
-        self._managed_attach_failures: dict[UUID, str] = {}
+        # Last alerted reason and the monotonic time of that alert.
+        self._managed_attach_failures: dict[UUID, tuple[str, float]] = {}
         self._custom_session_to_account: dict[UUID, UUID] = {}
         self._custom_account_to_session: dict[UUID, UUID] = {}
         self._blocked_custom_sessions: set[UUID] = set()
@@ -385,11 +388,14 @@ class ConfiguredWhatsAppSidecarRegistry(ConfiguredWhatsAppSidecarClientPool):
         for account_id in tuple(self._managed_attach_failures.keys() - account_ids):
             self._managed_attach_failures.pop(account_id, None)
         for account_id, revision in desired.items():
+            reason = "physical_auth_unavailable"
             try:
                 client = self._client(account_id)
                 if client is None or self.managed_account_revision(account_id) != revision:
                     raise WhatsAppSidecarProtocolError("managed Baileys session is unavailable")
                 health = await client.health()
+                if health.last_disconnect_reason == "remote_logged_out":
+                    reason = "remote_logged_out"
                 pairing = await client.pairing_status()
                 if (
                     not health.connected
@@ -407,12 +413,24 @@ class ConfiguredWhatsAppSidecarRegistry(ConfiguredWhatsAppSidecarClientPool):
             except WhatsAppSidecarError:
                 if account_id in self._bound_managed_accounts:
                     await self.unbind_managed_account(account_id)
-                self._record_managed_attach_failure(account_id, "physical_auth_unavailable")
+                self._record_managed_attach_failure(account_id, reason)
 
     def _record_managed_attach_failure(self, account_id: UUID, reason: str) -> None:
-        if self._managed_attach_failures.get(account_id) == reason:
+        """Alert on a new outage reason, then repeat while the account stays down.
+
+        Sentry captures ERROR records, so one record per interval keeps the
+        outage visible without an event on every reconciliation pass.
+        """
+
+        now = time.monotonic()
+        previous = self._managed_attach_failures.get(account_id)
+        if (
+            previous is not None
+            and previous[0] == reason
+            and now - previous[1] < _MANAGED_OUTAGE_ALERT_INTERVAL_SECONDS
+        ):
             return
-        self._managed_attach_failures[account_id] = reason
+        self._managed_attach_failures[account_id] = (reason, now)
         log.error(
             "WhatsApp managed account %s is not safe to attach: %s",
             account_id,

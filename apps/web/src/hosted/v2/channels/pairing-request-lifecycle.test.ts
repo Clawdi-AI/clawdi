@@ -25,4 +25,13 @@ describe("channel pairing request lifecycle", () => {
 			"WhatsApp pairing is temporarily unavailable. Try again.",
 		);
 	});
+
+	test("explains a shared WhatsApp bot outage", () => {
+		const message = "This shared WhatsApp bot is offline.";
+		const code = "whatsapp_shared_bot_unavailable";
+		const detail = JSON.stringify({ detail: { code, message } });
+		expect(WHATSAPP_PAIR_ERROR_NORMALIZER.normalizeError(new ApiError(409, detail, code))).toBe(
+			message,
+		);
+	});
 });

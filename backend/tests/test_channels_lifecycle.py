@@ -4694,6 +4694,7 @@ async def test_whatsapp_pair_code_returns_click_to_chat_for_bound_public_managed
             connected=True,
             registered=True,
             account_jid="15551234567:17@s.whatsapp.net",
+            account_lid="900000000000001:17@lid",
         )
     )
     registry = _WhatsAppPairLinkRegistry(account_id=account.id, client=sidecar)
@@ -4715,11 +4716,30 @@ async def test_whatsapp_pair_code_returns_click_to_chat_for_bound_public_managed
 
 
 @pytest.mark.asyncio
-async def test_whatsapp_pair_code_uses_durable_phone_when_sidecar_is_unavailable(
+@pytest.mark.parametrize(
+    "health",
+    [
+        # Quarantined after a provider 401: the saved identity stays registered.
+        WhatsAppSidecarHealth(
+            status="disconnected",
+            connected=False,
+            registered=True,
+            account_jid="15551234567:17@s.whatsapp.net",
+            account_lid="900000000000001:17@lid",
+            last_disconnect_reason="remote_logged_out",
+        ),
+        WhatsAppSidecarHealth(status="pairing_qr", connected=False, registered=False),
+        WhatsAppSidecarUnavailableError("unavailable"),
+    ],
+    ids=["logged-out", "unregistered", "sidecar-unavailable"],
+)
+async def test_shared_whatsapp_outage_refuses_pair_codes_and_keeps_bindings(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     channel_agent,
+    seed_user,
     monkeypatch: pytest.MonkeyPatch,
+    health: WhatsAppSidecarHealth | Exception,
 ) -> None:
     created, link = await _create_whatsapp_pair_target(client, agent_id=channel_agent.id)
     account = await db_session.get(ChannelAccount, UUID(created["id"]))
@@ -4731,23 +4751,34 @@ async def test_whatsapp_pair_code_uses_durable_phone_when_sidecar_is_unavailable
         "sidecar_config_revision": "trusted-managed-revision",
         "phone_number": "15551234567",
     }
+    binding = ChannelBinding(
+        account_id=account.id,
+        bot_agent_link_id=UUID(link["id"]),
+        user_id=seed_user.id,
+        external_chat_id="existing-chat",
+        external_chat_type="private",
+        external_chat_name="Existing chat",
+    )
+    db_session.add(binding)
     await db_session.commit()
-    sidecar = _WhatsAppPairLinkSidecar(WhatsAppSidecarUnavailableError("unavailable"))
-    registry = _WhatsAppPairLinkRegistry(account_id=account.id, client=sidecar)
+    registry = _WhatsAppPairLinkRegistry(
+        account_id=account.id, client=_WhatsAppPairLinkSidecar(health)
+    )
     monkeypatch.setattr(public_router, "get_active_whatsapp_sidecar_clients", lambda: registry)
+    codes = select(func.count()).select_from(ChannelPairCode)
+    codes_before = await db_session.scalar(codes)
 
     response = await client.post(
         f"/v1/channels/{account.id}/pair-codes",
         json={"agent_link_id": link["id"], "ttl_seconds": 900},
     )
 
-    assert response.status_code == 201, response.text
-    pair = response.json()
-    expected = f"https://wa.me/15551234567?text=%2Fclawdi_pair%20{pair['code']}"
-    assert pair["deep_link"] == expected
-    assert pair["qr_payload"] == expected
-    assert pair["pairing_command"] == f"/clawdi_pair {pair['code']}"
-    assert sidecar.health_calls == 0
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "whatsapp_shared_bot_unavailable"
+    assert "wa.me" not in response.text
+    assert await db_session.scalar(codes) == codes_before
+    await db_session.refresh(binding)
+    assert binding.status == "active"
 
 
 @pytest.mark.asyncio

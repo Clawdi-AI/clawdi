@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.channel import (
     CHANNEL_PROVIDER_WHATSAPP,
     CHANNEL_VISIBILITY_PRIVATE,
+    CHANNEL_VISIBILITY_PUBLIC,
     WHATSAPP_ONBOARDING_ACTIVE_STATES,
     WHATSAPP_ONBOARDING_OWNERSHIP_CUSTOM,
     WHATSAPP_ONBOARDING_STATE_CANCELED,
@@ -638,6 +639,53 @@ async def require_whatsapp_custom_link_ready(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="whatsapp_connection_temporarily_unavailable",
         )
+
+
+async def require_whatsapp_managed_pair_ready(
+    account: ChannelAccount,
+    *,
+    registry: WhatsAppSidecarClients | None,
+) -> WhatsAppSidecarHealth | None:
+    """Refuse new pairings for a shared bot that cannot receive messages.
+
+    Returns the verified health, or None when the account is not a shared bot.
+    """
+
+    config = account.config if isinstance(account.config, dict) else {}
+    if (
+        account.provider != CHANNEL_PROVIDER_WHATSAPP
+        or account.visibility != CHANNEL_VISIBILITY_PUBLIC
+        or account.user_id is not None
+        or config.get("connection_mode") != "baileys_managed"
+    ):
+        return None
+    revision = config.get("sidecar_config_revision")
+    client = (
+        registry.session_client(account.id)
+        if registry is not None
+        and isinstance(revision, str)
+        and registry.session_revision(account.id) == revision
+        else None
+    )
+    if client is not None:
+        try:
+            health = await client.health()
+        except WhatsAppSidecarError:
+            health = None
+        # A logged-out session keeps reporting its saved identity as registered,
+        # so registration alone does not prove that the bot is usable.
+        if health is not None and health.connected and _repair_reason(health) is None:
+            return health
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "whatsapp_shared_bot_unavailable",
+            "message": (
+                "This shared WhatsApp bot is offline, so new chats can't be paired right now. "
+                "Chats that are already paired stay linked. Try again later."
+            ),
+        },
+    )
 
 
 def _repair_reason(health: WhatsAppSidecarHealth) -> _WhatsAppRepairReason | None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -638,7 +639,13 @@ async def test_restart_reconciliation_fails_closed_on_revision_and_physical_drif
 
 
 @pytest.mark.asyncio
-async def test_managed_attach_failure_logs_only_on_transition(db_session, caplog) -> None:
+async def test_managed_attach_failure_alerts_on_transition_and_interval(
+    db_session, caplog, monkeypatch
+) -> None:
+    now = 1_000.0
+    monkeypatch.setattr(
+        "app.services.whatsapp_sidecar_registry.time", SimpleNamespace(monotonic=lambda: now)
+    )
     account_id = uuid4()
     fake = FakeManagedSidecar()
     registry = _registry(account_id, fake)
@@ -683,12 +690,34 @@ async def test_managed_attach_failure_logs_only_on_transition(db_session, caplog
         ]
         assert len(failures) == 1
 
-        fake.connected = fake.registered = True
+        def logout_alerts() -> int:
+            return sum(
+                record.levelname == "ERROR" and record.message.endswith("remote_logged_out")
+                for record in caplog.records
+            )
+
+        # A provider logout keeps the saved identity registered.
+        fake.registered = True
+        fake.last_disconnect_reason = "remote_logged_out"
+        await registry.reconcile_managed_ownership(db_session)
+        now += 6 * 60 * 60 - 1
+        await registry.reconcile_managed_ownership(db_session)
+        assert logout_alerts() == 1
+        now += 1
+        await registry.reconcile_managed_ownership(db_session)
+        await registry.reconcile_managed_ownership(db_session)
+        assert logout_alerts() == 2
+
+        fake.connected = True
+        fake.last_disconnect_reason = None
+        await registry.reconcile_managed_ownership(db_session)
+        now += 24 * 60 * 60
         await registry.reconcile_managed_ownership(db_session)
         recoveries = [
             record for record in caplog.records if record.message.endswith("attachment recovered")
         ]
         assert len(recoveries) == 1
+        assert logout_alerts() == 2
     finally:
         await registry.stop()
 
