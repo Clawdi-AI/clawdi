@@ -28,7 +28,7 @@ Overview shows Session starts, recent Sessions, and Library resources.
 
 ## Open a running Agent
 
-Cloud Agent Overview starts with Chat on the web, Chat via channels, and AI Providers. Web chat opens OpenClaw Control UI or Hermes Dashboard; Hermes defaults to Chat. The sidebar orders Overview, the runtime dashboard, Channels, AI Providers, then Sessions.
+Cloud Agent Overview starts with Chat on the web, Chat via channels, and AI Providers. Web chat opens OpenClaw Control UI or Hermes Dashboard; Hermes defaults to Chat. Until the Agent has its first session, the web chat card also offers a first task to copy into the chat. The sidebar orders Overview, the runtime dashboard, Channels, AI Providers, then Sessions.
 
 The Recent sessions section sits beside Compute, or Status for Connected Agents, and stacks above it on mobile. Compute separates runtime health from the current plan, hardware, and billing. Included Basic reads "Included with your plan"; other subscriptions show confirmed billing dates. Eligible upgrade and payment-recovery shortcuts open existing Settings or Wallet controls. Workspace and Shared follow as separate sections, each with two-column resource lists on desktop.
 

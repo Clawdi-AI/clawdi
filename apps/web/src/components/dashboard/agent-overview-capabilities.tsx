@@ -276,6 +276,7 @@ export function OverviewNavigationCard({
 	disabled = false,
 	loading = false,
 	prominent = false,
+	children,
 }: {
 	id: string;
 	title: string;
@@ -287,6 +288,8 @@ export function OverviewNavigationCard({
 	loading?: boolean;
 	/** Visually emphasizes the card as a primary entry point. */
 	prominent?: boolean;
+	/** Extra content below the link, outside it so it can hold its own controls. */
+	children?: ReactNode;
 }) {
 	const content = (
 		<OverviewCardHeading
@@ -314,7 +317,9 @@ export function OverviewNavigationCard({
 					: agentOverviewCapabilitiesClasses.statusCardDefault,
 			)}
 		>
-			<CardHeader className={agentOverviewCapabilitiesClasses.statusHeader}>
+			<CardHeader
+				className={cn(agentOverviewCapabilitiesClasses.statusHeader, children && "h-auto")}
+			>
 				{loading ? (
 					<div className={agentOverviewCapabilitiesClasses.statusContent}>{content}</div>
 				) : disabled ? (
@@ -338,6 +343,7 @@ export function OverviewNavigationCard({
 					<div className={agentOverviewCapabilitiesClasses.statusContent}>{content}</div>
 				)}
 			</CardHeader>
+			{children ? <CardContent>{children}</CardContent> : null}
 		</Card>
 	);
 }
