@@ -1,5 +1,5 @@
 import type { DeployComponents } from "../api";
-import { formatUsdExact } from "./billing-format";
+import { compareDecimals, formatUsdExact } from "./billing-format";
 import { isLowBalance } from "./billing-wallet-constants";
 
 type Wallet = DeployComponents["schemas"]["V2WalletResponse"];
@@ -22,6 +22,11 @@ export type LowBalanceBannerView = {
 	declined: boolean;
 };
 
+function isEmptyBalance(balanceUsd: string): boolean {
+	const comparison = compareDecimals(balanceUsd, "0");
+	return comparison === 0 || comparison === -1;
+}
+
 /**
  * Low-balance / payment-attention banner. A pending auto-reload action takes priority over a
  * low balance; null when there is nothing to surface. Without card billing (store builds)
@@ -29,7 +34,16 @@ export type LowBalanceBannerView = {
  */
 export function lowBalanceBannerView(
 	wallet: BannerWallet | undefined,
-	{ hasWalletCompute, cardBilling }: { hasWalletCompute: boolean; cardBilling: boolean },
+	{
+		hasWalletCompute,
+		cardBilling,
+		distinguishEmpty = false,
+	}: {
+		hasWalletCompute: boolean;
+		cardBilling: boolean;
+		/** Say the wallet is empty at or below $0 instead of running low. */
+		distinguishEmpty?: boolean;
+	},
 ): LowBalanceBannerView | null {
 	if (!wallet) return null;
 	const action = cardBilling ? wallet.auto_reload_action : null;
@@ -51,6 +65,15 @@ export function lowBalanceBannerView(
 			tone: "default",
 			title: "Your bank needs to confirm a top-up",
 			body: `A top-up is waiting for your bank to confirm it. ${services} may pause if your balance stays low.`,
+			hasAction,
+			declined,
+		};
+	}
+	if (distinguishEmpty && isEmptyBalance(wallet.balance_usd)) {
+		return {
+			tone: "default",
+			title: "Your wallet is empty",
+			body: "Top up to continue using Clawdi AI.",
 			hasAction,
 			declined,
 		};

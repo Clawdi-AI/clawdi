@@ -21,6 +21,33 @@ describe("lowBalanceBannerView", () => {
 		});
 	});
 
+	test("warns only below $2, and says the wallet is empty at $0 only where asked", () => {
+		const agent = { ...card, distinguishEmpty: true };
+		expect(lowBalanceBannerView({ balance_usd: "2.00" }, agent)).toBeNull();
+		expect(lowBalanceBannerView({ balance_usd: "1.99" }, agent)?.title).toBe(
+			"Your wallet balance is running low",
+		);
+		for (const balance_usd of ["0", "0.000000000000000000", "-0.655"]) {
+			expect(lowBalanceBannerView({ balance_usd }, agent)).toMatchObject({
+				title: "Your wallet is empty",
+				body: "Top up to continue using Clawdi AI.",
+			});
+			expect(lowBalanceBannerView({ balance_usd }, card)?.title).toBe(
+				"Your wallet balance is running low",
+			);
+		}
+	});
+
+	test("a payment that needs action outranks an empty wallet", () => {
+		const agent = { ...card, distinguishEmpty: true };
+		expect(
+			lowBalanceBannerView({ balance_usd: "0", auto_reload_action: awaitingBank }, agent)?.title,
+		).toBe("Your bank needs to confirm a top-up");
+		expect(
+			lowBalanceBannerView({ balance_usd: "0", auto_reload_action: declined }, agent)?.title,
+		).toBe("Auto-reload was declined");
+	});
+
 	test("wallet-funded compute is named as at risk", () => {
 		expect(
 			lowBalanceBannerView({ balance_usd: "1" }, { ...card, hasWalletCompute: true })?.body,

@@ -324,6 +324,13 @@ jobs:
           python-version: "3.12"
       - name: Install Hosted browser fixture dependencies
         run: uv sync --project backend --frozen
+      - name: Hosted low balance
+        env:
+          # The Hermes session handoff requires an HTTPS Hosted API origin.
+          E2E_HOSTED_DEPLOY_API_URL: https://api.example.test
+        run: >-
+          bun run --cwd apps/web e2e --config=playwright.hosted.config.ts
+          e2e/hosted-low-balance.pw.ts
       - name: Hosted provider flows
         run: >-
           bun run --cwd apps/web e2e --config=playwright.hosted.config.ts
