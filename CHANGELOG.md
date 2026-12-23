@@ -18,6 +18,9 @@ database migration, CI, and implementation details.
 
 ## Unreleased
 
+- When a shared WhatsApp bot is offline, the dashboard says so and stops issuing
+  pair codes and links that cannot work. Chats that are already paired stay linked.
+
 - Darkened the light-theme brand orange so primary button labels and links meet
   the WCAG AA 4.5:1 contrast minimum, including on the sign-in and sign-up
   pages. The dark theme is unchanged.

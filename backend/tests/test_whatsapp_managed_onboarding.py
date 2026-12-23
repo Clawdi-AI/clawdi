@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -638,11 +639,16 @@ async def test_restart_reconciliation_fails_closed_on_revision_and_physical_drif
 
 
 @pytest.mark.asyncio
-async def test_managed_attach_failure_logs_only_on_transition(db_session, caplog) -> None:
+async def test_managed_outage_alerts_once_it_is_real_and_then_every_interval(
+    db_session, caplog, monkeypatch
+) -> None:
+    now = 1_000.0
+    monkeypatch.setattr(
+        "app.services.whatsapp_sidecar_registry.time", SimpleNamespace(monotonic=lambda: now)
+    )
     account_id = uuid4()
     fake = FakeManagedSidecar()
     registry = _registry(account_id, fake)
-    revision = registry.managed_account_revision(account_id)
     db_session.add(
         ChannelAccount(
             id=account_id,
@@ -652,43 +658,52 @@ async def test_managed_attach_failure_logs_only_on_transition(db_session, caplog
             status=CHANNEL_STATUS_ACTIVE,
             visibility=CHANNEL_VISIBILITY_PUBLIC,
             webhook_secret_hash="0" * 64,
-            config={},
+            config={
+                "connection_mode": "baileys_managed",
+                "sidecar_config_revision": registry.managed_account_revision(account_id),
+            },
         )
     )
     await db_session.commit()
+
+    async def reconcile(*, connected: bool = False, reason: str | None = None) -> list[str]:
+        """Return the reasons alerted by one pass."""
+        caplog.clear()
+        fake.registered = True
+        fake.connected = connected
+        fake.last_disconnect_reason = reason
+        await registry.reconcile_managed_ownership(db_session)
+        alerts = [record for record in caplog.records if record.levelname == "ERROR"]
+        for record in alerts:
+            assert record.sentry_fingerprint == ["whatsapp-managed-outage", str(account_id)]
+        return [record.message.rsplit(": ", 1)[1] for record in alerts]
+
     await registry.start()
     try:
-        await registry.reconcile_managed_ownership(db_session)
-        await registry.reconcile_managed_ownership(db_session)
-        invalid = [
-            record
-            for record in caplog.records
-            if record.message.endswith("invalid_physical_identity")
-        ]
-        assert len(invalid) == 1
+        # A deploy or a reconnect ends before the outage is worth an alert.
+        assert await reconcile() == []
+        now += 9 * 60
+        assert await reconcile(reason="428") == []
+        assert await reconcile(connected=True) == []
+        assert registry.managed_is_bound(account_id)
 
-        account = await db_session.get(ChannelAccount, account_id)
-        assert account is not None
-        account.config = {
-            "connection_mode": "baileys_managed",
-            "sidecar_config_revision": revision,
-        }
-        await db_session.commit()
-        await registry.reconcile_managed_ownership(db_session)
-        await registry.reconcile_managed_ownership(db_session)
-        failures = [
-            record
-            for record in caplog.records
-            if record.message.endswith("physical_auth_unavailable")
-        ]
-        assert len(failures) == 1
+        # The delay starts again, and later reasons join the same outage.
+        now += 60
+        assert await reconcile() == []
+        now += 10 * 60
+        assert await reconcile() == ["physical_auth_unavailable"]
+        for reason in ("remote_logged_out", None, "remote_logged_out"):
+            now += 15
+            assert await reconcile(reason=reason) == []
+        now += 6 * 60 * 60
+        assert await reconcile(reason="remote_logged_out") == ["remote_logged_out"]
+        assert await reconcile(connected=True) == []
 
-        fake.connected = fake.registered = True
-        await registry.reconcile_managed_ownership(db_session)
-        recoveries = [
-            record for record in caplog.records if record.message.endswith("attachment recovered")
-        ]
-        assert len(recoveries) == 1
+        # A logout cannot recover by itself, so it does not wait.
+        assert await reconcile() == []
+        assert await reconcile(reason="remote_logged_out") == ["remote_logged_out"]
+        assert await reconcile() == []
+        assert await reconcile(reason="remote_logged_out") == []
     finally:
         await registry.stop()
 

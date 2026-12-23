@@ -129,9 +129,16 @@ def _before_send_span(span: SpanJSON, hint: Hint) -> SpanJSON:
 
 
 def _before_send(event: Event, hint: Hint) -> Event | None:
-    """Drop expected provider outages, then redact anything that looks like a credential."""
+    """Drop expected provider outages, then redact anything that looks like a credential.
+
+    A log call groups its events into one issue, whatever the message says, by
+    passing ``extra={"sentry_fingerprint": [...]}``.
+    """
     if _is_provider_transport_failure(hint):
         return None
+    fingerprint = getattr(hint.get("log_record"), "sentry_fingerprint", None)
+    if _is_object_list(fingerprint):
+        event["fingerprint"] = [str(part) for part in fingerprint]
     _scrub(event)
     return event
 

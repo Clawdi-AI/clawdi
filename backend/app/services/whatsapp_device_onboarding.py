@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.channel import (
     CHANNEL_PROVIDER_WHATSAPP,
     CHANNEL_VISIBILITY_PRIVATE,
+    CHANNEL_VISIBILITY_PUBLIC,
     WHATSAPP_ONBOARDING_ACTIVE_STATES,
     WHATSAPP_ONBOARDING_OWNERSHIP_CUSTOM,
     WHATSAPP_ONBOARDING_STATE_CANCELED,
@@ -56,6 +57,20 @@ WHATSAPP_ONBOARDING_TTL = timedelta(minutes=5)
 _E164_DIGITS = re.compile(r"^[1-9][0-9]{6,14}$")
 _ALLOCATION_LOCK_ID = 8_071_323_912
 _LOGOUT_RECOVERY_TTL_SECONDS = 10.0
+_MANAGED_PAIR_HEALTH_TIMEOUT_SECONDS = 2.0
+# Every `fatalReason` in packages/whatsapp-baileys-sidecar/src/runtime.ts: after
+# these the sidecar stops reconnecting. Any other reason, including the raw error
+# text that `scheduleReconnect` stores, belongs to a retry that can still succeed.
+_SIDECAR_TERMINAL_DISCONNECT_REASONS = frozenset(
+    {
+        "auth_state_persistence_failed",
+        "non_transient_disconnect",
+        "pairing_socket_stop_unconfirmed",
+        "provider_inbox_persistence_failed",
+        "provider_retry_state_persistence_failed",
+        "remote_logged_out",
+    }
+)
 _WhatsAppRepairReason = Literal["missing_lid", "remote_logged_out", "unregistered"]
 _UNRELEASED_SESSION_STATES = (*WHATSAPP_ONBOARDING_ACTIVE_STATES, WHATSAPP_ONBOARDING_STATE_ERROR)
 _REPAIR_IN_PROGRESS_STATES = (
@@ -638,6 +653,72 @@ async def require_whatsapp_custom_link_ready(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="whatsapp_connection_temporarily_unavailable",
         )
+
+
+def is_managed_whatsapp_account(account: ChannelAccount) -> bool:
+    """Whether the account is a shared bot backed by a configured sidecar session."""
+
+    config = account.config if isinstance(account.config, dict) else {}
+    return (
+        account.provider == CHANNEL_PROVIDER_WHATSAPP
+        and account.visibility == CHANNEL_VISIBILITY_PUBLIC
+        and account.user_id is None
+        and config.get("connection_mode") == "baileys_managed"
+        and isinstance(config.get("sidecar_config_revision"), str)
+    )
+
+
+async def require_whatsapp_managed_pair_ready(
+    account: ChannelAccount,
+    *,
+    registry: WhatsAppSidecarClients | None,
+) -> WhatsAppSidecarHealth | None:
+    """Refuse new pairings for a shared bot that is known to be unusable.
+
+    Returns the health that was read. None means that the account is not a shared
+    bot or that its health is unknown, which does not block pairing.
+    """
+
+    if not is_managed_whatsapp_account(account) or registry is None:
+        return None
+    config = account.config if isinstance(account.config, dict) else {}
+    if registry.session_revision(account.id) != config.get("sidecar_config_revision"):
+        return None
+    client = registry.session_client(account.id)
+    if client is None:
+        return None
+    try:
+        async with asyncio.timeout(_MANAGED_PAIR_HEALTH_TIMEOUT_SECONDS):
+            health = await client.health()
+    except (TimeoutError, WhatsAppSidecarError):
+        return None
+    # A logged-out session keeps reporting its saved identity as registered,
+    # so registration alone does not prove that the bot is usable.
+    if _repair_reason(health) is None and not _has_stopped_reconnecting(health):
+        return health
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "whatsapp_shared_bot_unavailable",
+            "message": (
+                "This shared WhatsApp bot is offline, so new chats can't be paired right now. "
+                "Chats that are already paired stay linked. Try again later."
+            ),
+        },
+    )
+
+
+def _has_stopped_reconnecting(health: WhatsAppSidecarHealth) -> bool:
+    """Whether a linked session is down for good.
+
+    A manual retry keeps the old reason while it connects, so the reason counts
+    only while the session is disconnected.
+    """
+
+    return (
+        health.status == "disconnected"
+        and health.last_disconnect_reason in _SIDECAR_TERMINAL_DISCONNECT_REASONS
+    )
 
 
 def _repair_reason(health: WhatsAppSidecarHealth) -> _WhatsAppRepairReason | None:
