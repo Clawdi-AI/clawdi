@@ -56,6 +56,8 @@ _UNRELEASED_STATES = (
     WHATSAPP_ONBOARDING_STATE_ERROR,
 )
 _PROVIDER_EVENTS_WAIT_MS = 8_000
+# Longer than a deploy or a provider reconnect.
+_MANAGED_OUTAGE_ALERT_DELAY_SECONDS = 10 * 60.0
 _MANAGED_OUTAGE_ALERT_INTERVAL_SECONDS = 6 * 60 * 60.0
 _PROVIDER_INGRESS_RETRY_INITIAL_SECONDS = 1.0
 _PROVIDER_INGRESS_RETRY_MAX_SECONDS = 60.0
@@ -280,8 +282,8 @@ class ConfiguredWhatsAppSidecarRegistry(ConfiguredWhatsAppSidecarClientPool):
             client_factory=client_factory,
         )
         self._bound_managed_accounts: set[UUID] = set()
-        # Last alerted reason and the monotonic time of that alert.
-        self._managed_attach_failures: dict[UUID, tuple[str, float]] = {}
+        # Monotonic time of each outage's next alert, and whether it alerted before.
+        self._managed_attach_failures: dict[UUID, tuple[float, bool]] = {}
         self._custom_session_to_account: dict[UUID, UUID] = {}
         self._custom_account_to_session: dict[UUID, UUID] = {}
         self._blocked_custom_sessions: set[UUID] = set()
@@ -416,25 +418,31 @@ class ConfiguredWhatsAppSidecarRegistry(ConfiguredWhatsAppSidecarClientPool):
                 self._record_managed_attach_failure(account_id, reason)
 
     def _record_managed_attach_failure(self, account_id: UUID, reason: str) -> None:
-        """Alert on a new outage reason, then repeat while the account stays down.
+        """Alert once an outage is real, then repeat while the account stays down.
 
-        Sentry captures ERROR records, so one record per interval keeps the
-        outage visible without an event on every reconciliation pass.
+        Sentry captures ERROR records. A provider logout cannot recover by itself,
+        so it alerts at once. The fingerprint keeps every reason, worker process
+        and restart in one Sentry issue per account.
         """
 
         now = time.monotonic()
-        previous = self._managed_attach_failures.get(account_id)
-        if (
-            previous is not None
-            and previous[0] == reason
-            and now - previous[1] < _MANAGED_OUTAGE_ALERT_INTERVAL_SECONDS
-        ):
+        outage = self._managed_attach_failures.get(account_id)
+        if outage is None:
+            log.warning("WhatsApp managed account %s cannot attach: %s", account_id, reason)
+            outage = (now + _MANAGED_OUTAGE_ALERT_DELAY_SECONDS, False)
+            self._managed_attach_failures[account_id] = outage
+        next_alert, alerted = outage
+        if now < next_alert and (alerted or reason != "remote_logged_out"):
             return
-        self._managed_attach_failures[account_id] = (reason, now)
+        self._managed_attach_failures[account_id] = (
+            now + _MANAGED_OUTAGE_ALERT_INTERVAL_SECONDS,
+            True,
+        )
         log.error(
             "WhatsApp managed account %s is not safe to attach: %s",
             account_id,
             reason,
+            extra={"sentry_fingerprint": ["whatsapp-managed-outage", str(account_id)]},
         )
 
     async def _managed_accounts(self, db: AsyncSession) -> list[ChannelAccount]:

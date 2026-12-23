@@ -1,14 +1,29 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
+import json
+import os
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, create_autospec
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import settings
+from app.models.channel import (
+    CHANNEL_PROVIDER_WHATSAPP,
+    CHANNEL_STATUS_ACTIVE,
+    CHANNEL_VISIBILITY_PUBLIC,
+    ChannelAccount,
+)
 from app.routes.channel_routers.whatsapp import _wait_whatsapp_websocket_inbox
 from app.services.ai_provider_oauth_revoke_worker import AiProviderOAuthRevokeWorker
 from app.services.channel_delivery_worker import ChannelDeliveryWorker
@@ -30,6 +45,8 @@ from app.services.principal_lifecycle_cleanup_worker import PrincipalLifecycleCl
 from app.services.runtime_observation_retention_worker import RuntimeObservationRetentionWorker
 from app.services.session_event_retention_worker import SessionEventRetentionWorker
 from app.services.session_snapshot_retention_worker import SessionSnapshotRetentionWorker
+from app.services.whatsapp_native_transport import _EXPECTED_BAILEYS_RELEASE
+from app.services.whatsapp_sidecar_registry import ConfiguredWhatsAppSidecarRegistry
 from app.workers.channels import (
     ChannelWorkerHealth,
     _handle_health_request,
@@ -551,3 +568,120 @@ async def test_platform_retention_prunes_stop_at_batch_budget(monkeypatch):
 
     assert await worker.run_once() == 12
     assert replay.await_count == idempotency.await_count == 3
+
+
+@contextmanager
+def _quarantined_sidecar_and_sentry(account_id: UUID) -> Iterator[tuple[str, list[bytes]]]:
+    """Serve a sidecar restored from quarantine and collect Sentry envelopes."""
+    envelopes: list[bytes] = []
+    state = {"status": "disconnected", "registered": True}
+
+    class Handler(BaseHTTPRequestHandler):
+        def _reply(self, status: int, payload: object) -> None:
+            body = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            if self.path == f"/v1/sessions/{account_id}/health":
+                self._reply(
+                    200,
+                    state
+                    | {
+                        "connected": False,
+                        "sessionId": str(account_id),
+                        "advertisedRelease": _EXPECTED_BAILEYS_RELEASE,
+                        "user": {
+                            "id": "15551234567:17@s.whatsapp.net",
+                            "lid": "900000000000001:17@lid",
+                        },
+                        "lastDisconnectReason": "remote_logged_out",
+                    },
+                )
+            elif self.path == f"/v1/sessions/{account_id}/pairing/status":
+                self._reply(200, state)
+            else:
+                self._reply(404, {})
+
+        def do_POST(self) -> None:
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path.endswith("/envelope/"):
+                if self.headers.get("Content-Encoding") == "gzip":
+                    body = gzip.decompress(body)
+                envelopes.append(body)
+            self._reply(200, {})
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"127.0.0.1:{server.server_port}", envelopes
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+@pytest.mark.asyncio
+async def test_worker_process_reports_a_quarantined_shared_whatsapp_bot_to_sentry(
+    db_session,
+) -> None:
+    account_id = uuid4()
+    with _quarantined_sidecar_and_sentry(account_id) as (address, envelopes):
+        sidecar_url = f"http://{address}"
+        revision = ConfiguredWhatsAppSidecarRegistry(
+            "sidecar-secret", base_url=sidecar_url
+        ).managed_account_revision(account_id)
+        account = ChannelAccount(
+            id=account_id,
+            user_id=None,
+            provider=CHANNEL_PROVIDER_WHATSAPP,
+            name="Shared",
+            status=CHANNEL_STATUS_ACTIVE,
+            visibility=CHANNEL_VISIBILITY_PUBLIC,
+            webhook_secret_hash="0" * 64,
+            config={"connection_mode": "baileys_managed", "sidecar_config_revision": revision},
+        )
+        db_session.add(account)
+        await db_session.commit()
+        worker = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-m",
+            "app.workers.channels",
+            cwd=Path(__file__).resolve().parents[1],
+            env=os.environ
+            | {
+                "SENTRY_DSN": f"http://public@{address}/1",
+                "CHANNEL_WHATSAPP_BAILEYS_SIDECAR_TOKEN": "sidecar-secret",
+                "CHANNEL_WHATSAPP_BAILEYS_SIDECAR_URL": sidecar_url,
+                "PLUGIN_CATALOG_SYNC_ENABLED": "false",
+            },
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            async with asyncio.timeout(45):
+                while not envelopes and worker.returncode is None:
+                    await asyncio.sleep(0.05)
+        finally:
+            if worker.returncode is None:
+                worker.kill()
+            await worker.wait()
+            await db_session.delete(account)
+            await db_session.commit()
+
+    alerts = [
+        event
+        for event in (json.loads(envelope.splitlines()[2]) for envelope in envelopes)
+        if event.get("fingerprint") == ["whatsapp-managed-outage", str(account_id)]
+    ]
+    assert len(alerts) == 1
+    assert alerts[0]["level"] == "error"
+    assert "remote_logged_out" in json.dumps(alerts[0]["logentry"])
+    assert b"sidecar-secret" not in b"".join(envelopes)

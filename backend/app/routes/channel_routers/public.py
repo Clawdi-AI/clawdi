@@ -158,6 +158,7 @@ from app.services.runtime_observed_evidence import (
 from app.services.sync_events import queue_environment_runtime_manifest_changed
 from app.services.whatsapp_baileys import ensure_whatsapp_agent_credential
 from app.services.whatsapp_device_onboarding import (
+    is_managed_whatsapp_account,
     require_whatsapp_custom_link_ready,
     require_whatsapp_logout_for_archive,
     require_whatsapp_managed_pair_ready,
@@ -789,7 +790,7 @@ def _whatsapp_pair_deep_link(
     health: WhatsAppSidecarHealth | None,
     pairing_command: str,
 ) -> str | None:
-    if health is None:
+    if not is_managed_whatsapp_account(account):
         return None
     config = account.config if isinstance(account.config, dict) else {}
     stored_phone_number = config.get("phone_number")
@@ -797,7 +798,9 @@ def _whatsapp_pair_deep_link(
         whatsapp_phone_number_from_pn_jid(f"{stored_phone_number}@s.whatsapp.net")
         if isinstance(stored_phone_number, str)
         else None
-    ) or whatsapp_phone_number_from_pn_jid(health.account_jid)
+    )
+    if phone_number is None and health is not None:
+        phone_number = whatsapp_phone_number_from_pn_jid(health.account_jid)
     if phone_number is None:
         return None
     return f"https://wa.me/{phone_number}?text={quote(pairing_command, safe='')}"

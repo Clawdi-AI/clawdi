@@ -261,17 +261,22 @@ per-session connection state, provider inbox depth, ingress pump errors, disk
 space, SQLite integrity failures, and backup age. Keep the UDS mount
 backend-only, rotate the singleton bearer deliberately, and never log it.
 
-The channel worker logs an ERROR, which Sentry captures when `SENTRY_DSN` is
-set, when a shared account cannot attach: `WhatsApp managed account <id> is not
-safe to attach: <reason>`. It repeats every six hours while the outage lasts and
-logs `attachment recovered` once the account attaches again. Route the event to
-an owner and notify on repeats, not only on the first occurrence.
+The channel worker reports to Sentry when `SENTRY_DSN` is set, with the same
+privacy settings as the API. A shared account that cannot attach logs an ERROR:
+`WhatsApp managed account <id> is not safe to attach: <reason>`. A provider logout
+alerts at once. Any other outage alerts after ten minutes, so a deploy or a short
+reconnect stays quiet. The alert repeats every six hours, and all reasons,
+workers and restarts share one Sentry issue per account. `attachment recovered`
+ends the outage. Route the issue to an owner and notify on repeats, not only on
+the first occurrence.
 
 - `remote_logged_out`: WhatsApp ended the session. It needs explicit re-pairing.
 - `physical_auth_unavailable`: the session is unregistered, disconnected or
   unreachable. Check the sidecar first.
 - `invalid_physical_identity`: the account's sidecar configuration is wrong.
 
-Until the account is connected again, the API refuses new pair codes and `wa.me`
-links for it with `409 whatsapp_shared_bot_unavailable`. Existing links and
-bindings stay unchanged and resume after recovery.
+While the sidecar reports that the account is logged out, unregistered or
+permanently disconnected, the API refuses new pair codes and `wa.me` links for it
+with `409 whatsapp_shared_bot_unavailable`. A reconnect in progress, or a health
+check that fails or takes over two seconds, does not block pairing. Existing
+links and bindings stay unchanged and resume after recovery.

@@ -57,6 +57,7 @@ WHATSAPP_ONBOARDING_TTL = timedelta(minutes=5)
 _E164_DIGITS = re.compile(r"^[1-9][0-9]{6,14}$")
 _ALLOCATION_LOCK_ID = 8_071_323_912
 _LOGOUT_RECOVERY_TTL_SECONDS = 10.0
+_MANAGED_PAIR_HEALTH_TIMEOUT_SECONDS = 2.0
 _WhatsAppRepairReason = Literal["missing_lid", "remote_logged_out", "unregistered"]
 _UNRELEASED_SESSION_STATES = (*WHATSAPP_ONBOARDING_ACTIVE_STATES, WHATSAPP_ONBOARDING_STATE_ERROR)
 _REPAIR_IN_PROGRESS_STATES = (
@@ -641,41 +642,47 @@ async def require_whatsapp_custom_link_ready(
         )
 
 
+def is_managed_whatsapp_account(account: ChannelAccount) -> bool:
+    """Whether the account is a shared bot backed by a configured sidecar session."""
+
+    config = account.config if isinstance(account.config, dict) else {}
+    return (
+        account.provider == CHANNEL_PROVIDER_WHATSAPP
+        and account.visibility == CHANNEL_VISIBILITY_PUBLIC
+        and account.user_id is None
+        and config.get("connection_mode") == "baileys_managed"
+        and isinstance(config.get("sidecar_config_revision"), str)
+    )
+
+
 async def require_whatsapp_managed_pair_ready(
     account: ChannelAccount,
     *,
     registry: WhatsAppSidecarClients | None,
 ) -> WhatsAppSidecarHealth | None:
-    """Refuse new pairings for a shared bot that cannot receive messages.
+    """Refuse new pairings for a shared bot that is known to be unusable.
 
-    Returns the verified health, or None when the account is not a shared bot.
+    Returns the health that was read. None means that the account is not a shared
+    bot or that its health is unknown, which does not block pairing.
     """
 
-    config = account.config if isinstance(account.config, dict) else {}
-    if (
-        account.provider != CHANNEL_PROVIDER_WHATSAPP
-        or account.visibility != CHANNEL_VISIBILITY_PUBLIC
-        or account.user_id is not None
-        or config.get("connection_mode") != "baileys_managed"
-    ):
+    if not is_managed_whatsapp_account(account) or registry is None:
         return None
-    revision = config.get("sidecar_config_revision")
-    client = (
-        registry.session_client(account.id)
-        if registry is not None
-        and isinstance(revision, str)
-        and registry.session_revision(account.id) == revision
-        else None
-    )
-    if client is not None:
-        try:
+    config = account.config if isinstance(account.config, dict) else {}
+    if registry.session_revision(account.id) != config.get("sidecar_config_revision"):
+        return None
+    client = registry.session_client(account.id)
+    if client is None:
+        return None
+    try:
+        async with asyncio.timeout(_MANAGED_PAIR_HEALTH_TIMEOUT_SECONDS):
             health = await client.health()
-        except WhatsAppSidecarError:
-            health = None
-        # A logged-out session keeps reporting its saved identity as registered,
-        # so registration alone does not prove that the bot is usable.
-        if health is not None and health.connected and _repair_reason(health) is None:
-            return health
+    except (TimeoutError, WhatsAppSidecarError):
+        return None
+    # A logged-out session keeps reporting its saved identity as registered,
+    # so registration alone does not prove that the bot is usable.
+    if _repair_reason(health) is None and (health.connected or _is_reconnecting(health)):
+        return health
     raise HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail={
@@ -686,6 +693,15 @@ async def require_whatsapp_managed_pair_ready(
             ),
         },
     )
+
+
+def _is_reconnecting(health: WhatsAppSidecarHealth) -> bool:
+    """The sidecar retries provider status codes; named reasons are terminal."""
+
+    if health.status in {"starting", "connecting"}:
+        return True
+    reason = health.last_disconnect_reason
+    return health.status == "disconnected" and (reason is None or reason.isdecimal())
 
 
 def _repair_reason(health: WhatsAppSidecarHealth) -> _WhatsAppRepairReason | None:
