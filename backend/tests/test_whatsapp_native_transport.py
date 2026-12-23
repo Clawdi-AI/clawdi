@@ -35,6 +35,8 @@ from app.services.whatsapp_runtime_types import WhatsAppOutboundMessage
 TEST_ACCOUNT_ID = UUID("11111111-1111-4111-8111-111111111111")
 SESSION_PREFIX = f"/v1/sessions/{TEST_ACCOUNT_ID}"
 SECOND_TEST_ACCOUNT_ID = UUID("22222222-2222-4222-8222-222222222222")
+BAILEYS_RC14_COMMIT = "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a"
+BAILEYS_7_3_0_COMMIT = "45acb77abe0bfe41d40928db5c7f3b363ddb3330"
 
 
 class _FakeNativeUpstreamClient:
@@ -177,14 +179,23 @@ async def test_sidecar_service_reuses_one_http_pool_for_concurrent_session_views
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("web_build", "accepted"),
-    [(1060042243, True), (1043857760, True), (1035194821, False)],
+    ("package_version", "source_commit", "web_build", "accepted"),
+    [
+        ("7.3.0", BAILEYS_7_3_0_COMMIT, 1060042243, True),
+        ("7.0.0-rc14", BAILEYS_RC14_COMMIT, 1060042243, True),
+        ("7.0.0-rc14", BAILEYS_RC14_COMMIT, 1043857760, True),
+        ("7.0.0-rc14", BAILEYS_RC14_COMMIT, 1035194821, False),
+        ("7.3.0", BAILEYS_7_3_0_COMMIT, 1043857760, False),
+        ("7.3.0", BAILEYS_RC14_COMMIT, 1060042243, False),
+    ],
 )
-async def test_sidecar_client_accepts_only_audited_web_versions(web_build: int, accepted: bool):
+async def test_sidecar_client_accepts_only_audited_releases(
+    package_version: str, source_commit: str, web_build: int, accepted: bool
+):
     release = {
         "packageName": "@whiskeysockets/baileys",
-        "packageVersion": "7.0.0-rc14",
-        "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
+        "packageVersion": package_version,
+        "sourceCommit": source_commit,
         "version": [2, 3000, web_build],
     }
 
