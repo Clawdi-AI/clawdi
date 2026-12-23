@@ -11,7 +11,7 @@ export const MEMORY_CATEGORY_COLORS: Record<string, string> = {
 	preference: "border-transparent bg-info-muted text-info-muted-foreground",
 	pattern: "border-transparent bg-success-muted text-success-muted-foreground",
 	decision: "border-transparent bg-warning-muted text-warning-muted-foreground",
-	context: "border-transparent bg-primary/10 text-primary",
+	context: "border-transparent bg-primary/5 text-primary",
 };
 
 /**
