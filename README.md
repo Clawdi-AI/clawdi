@@ -78,7 +78,7 @@ See [Core concepts](https://docs.clawdi.ai/concepts/core-concepts) for support a
 | Claude Code | Yes | Yes | Automatic |
 | Codex | Yes | Yes | Automatic |
 | Hermes | Yes | Yes | Automatic |
-| OpenClaw | Yes | Yes | Manual hint where required |
+| OpenClaw | Yes | Yes | Automatic (prints manual steps if registration fails) |
 | Pi | Yes | Yes | Automatic (Pi 0.99.0 or newer) |
 | OpenCode | Yes | No | No |
 | DeepSeek Harness | No | Yes | Manual |
