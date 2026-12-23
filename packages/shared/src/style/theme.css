@@ -25,8 +25,9 @@
 	--popover: oklch(0.998 0.001 95);
 	--popover-foreground: oklch(0.235 0.008 95);
 
-	/* brand accent — Clawdi orange (unchanged hue/chroma from 1.0) */
-	--primary: oklch(0.6171 0.1375 39.0427);
+	/* brand accent — Clawdi orange (unchanged hue/chroma from 1.0), dark enough
+	 * for 4.5:1 as text on --muted and under white button labels */
+	--primary: oklch(0.545 0.1375 39.0427);
 	--primary-foreground: oklch(1 0 0);
 
 	/* gray family */
@@ -84,7 +85,7 @@
 	/* sidebar — same plane as the page background */
 	--sidebar: oklch(0.975 0.003 95);
 	--sidebar-foreground: oklch(0.32 0.008 95);
-	--sidebar-primary: oklch(0.6171 0.1375 39.0427);
+	--sidebar-primary: oklch(0.545 0.1375 39.0427);
 	--sidebar-primary-foreground: oklch(1 0 0);
 	--sidebar-accent: oklch(0.935 0.005 95);
 	--sidebar-accent-foreground: oklch(0.235 0.008 95);

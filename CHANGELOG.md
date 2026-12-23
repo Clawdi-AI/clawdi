@@ -18,6 +18,10 @@ database migration, CI, and implementation details.
 
 ## Unreleased
 
+- Darkened the light-theme brand orange so primary button labels and links meet
+  the WCAG AA 4.5:1 contrast minimum, including on the sign-in and sign-up
+  pages. The dark theme is unchanged.
+
 - Session uploads keep the API and runtime configuration available during slow
   object storage calls. Uploads release database connections while writing,
   recheck authorization and content ordering before publishing, and return a

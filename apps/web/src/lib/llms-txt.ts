@@ -2,7 +2,7 @@ import { AGENT_FILES } from "@/lib/agent-files";
 
 export function llmsTxt(publicOrigin: string, instanceOrigin: string): string {
 	return `# Clawdi
-> The best home for all your AI agents. Run them in the cloud or connect your own, with their context and tools in one place.
+> Clawdi hosts OpenClaw and Hermes agents in the cloud and connects agents running on your own computer. Cloud hosting starts at $10 per agent per month. Model usage is billed separately, or you can bring your own API key.
 
 ## Agents
 - [Get started](${publicOrigin}${AGENT_FILES.getStarted.path}): Follow this guide to connect your machine and sync your agents.
@@ -18,6 +18,9 @@ export function llmsTxt(publicOrigin: string, instanceOrigin: string): string {
 ## Product
 - [Dashboard](${instanceOrigin}/): Manage your agents, sessions, memory, skills, and vaults.
 - [Pricing](https://clawdi.ai/pricing): Cloud plans and pricing.
+- [Hermes hosting](https://clawdi.ai/hermes): Run a Hermes agent in the cloud.
+- [OpenClaw hosting](https://clawdi.ai/openclaw): Run an OpenClaw agent in the cloud.
+- [Compare](https://clawdi.ai/compare): How Clawdi compares with other ways to run agents.
 
 ## Open source
 - [GitHub](https://github.com/Clawdi-AI/clawdi): Source code, issues, and contributions.
