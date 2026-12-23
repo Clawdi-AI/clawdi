@@ -79,8 +79,9 @@ See [Core concepts](https://docs.clawdi.ai/concepts/core-concepts) for support a
 | Codex | Yes | Yes | Automatic |
 | Hermes | Yes | Yes | Automatic |
 | OpenClaw | Yes | Yes | Manual hint where required |
-| Pi | Yes | No | No |
+| Pi | Yes | Yes | Automatic (Pi 0.99.0 or newer) |
 | OpenCode | Yes | No | No |
+| DeepSeek Harness | No | Yes | Manual |
 
 ## Self-host
 

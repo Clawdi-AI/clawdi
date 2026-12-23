@@ -25,7 +25,7 @@ const LIGHT_FALLBACK_THEME = {
 	input: "oklch(0.87 0.006 95)",
 	muted: "oklch(0.955 0.004 95)",
 	mutedForeground: "oklch(0.51 0.008 95)",
-	primary: "oklch(0.6171 0.1375 39.0427)",
+	primary: "oklch(0.545 0.1375 39.0427)",
 	radius: "0.625rem",
 };
 

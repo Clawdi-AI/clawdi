@@ -9,7 +9,7 @@
 			--color-card-foreground: oklch(0.235 0.008 95);
 			--color-popover: oklch(0.998 0.001 95);
 			--color-popover-foreground: oklch(0.235 0.008 95);
-			--color-primary: oklch(0.6171 0.1375 39.0427);
+			--color-primary: oklch(0.545 0.1375 39.0427);
 			--color-primary-foreground: oklch(1 0 0);
 			--color-secondary: oklch(0.955 0.004 95);
 			--color-secondary-foreground: oklch(0.32 0.008 95);
@@ -54,7 +54,7 @@
 			--color-identity-8-fg: oklch(0.47 0.15 5);
 			--color-sidebar: oklch(0.975 0.003 95);
 			--color-sidebar-foreground: oklch(0.32 0.008 95);
-			--color-sidebar-primary: oklch(0.6171 0.1375 39.0427);
+			--color-sidebar-primary: oklch(0.545 0.1375 39.0427);
 			--color-sidebar-primary-foreground: oklch(1 0 0);
 			--color-sidebar-accent: oklch(0.935 0.005 95);
 			--color-sidebar-accent-foreground: oklch(0.235 0.008 95);
