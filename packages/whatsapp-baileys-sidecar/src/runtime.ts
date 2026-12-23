@@ -5,6 +5,7 @@ import {
 	type CacheStore,
 	type ConnectionState,
 	DisconnectReason,
+	isJidNewsletter,
 	isLidUser,
 	jidDecode,
 	jidEncode,
@@ -186,14 +187,13 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 			clearTimeout(this.reconnectTimer);
 			this.reconnectTimer = undefined;
 		}
-		const socket = this.socket;
-		this.socket = null;
 		this.status = "stopped";
 		try {
-			if (socket) {
-				await socket.end(new Error("Clawdi WhatsApp provider transport stopped"));
-			}
+			// rc14 can still emit already acknowledged messages while end() waits
+			// for the WebSocket to close. Stay attached so they reach the inbox.
+			await this.socket?.end(new Error("Clawdi WhatsApp provider transport stopped"));
 		} finally {
+			this.socket = null;
 			this.closeState();
 		}
 	}
@@ -454,13 +454,14 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 			}
 		});
 		socket.ev.on("messages.upsert", ({ messages, type }) => {
-			if (this.socket !== socket || type !== "notify") return;
+			if (this.socket !== socket) return;
 			try {
 				const events: ProviderMessageEventInput[] = [];
 				for (const message of messages) {
 					const remoteJid = message.key.remoteJid;
 					const messageId = message.key.id;
 					if (!remoteJid || !messageId || !message.message || message.key.fromMe === true) continue;
+					if (type === "append" && isSyntheticAppend(remoteJid, message.message)) continue;
 					events.push({
 						eventType: "messages.upsert",
 						messageId,
@@ -482,7 +483,7 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 			}
 		});
 		socket.ev.on("connection.update", (update) => {
-			if (this.socket !== socket) return;
+			if (this.socket !== socket || this.status === "stopped") return;
 			const { connection, lastDisconnect, qr } = update;
 			if (qr && this.pairingMethod !== "code") {
 				this.pairingMethod = "qr";
@@ -501,7 +502,6 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 			}
 			if (connection !== "close") return;
 			this.socket = null;
-			if (this.status === "stopped") return;
 			this.status = "disconnected";
 			const reason = disconnectReason(lastDisconnect?.error);
 			if (this.fatalReason) {
@@ -671,6 +671,17 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 		this.stateClosed = true;
 		this.providerState.close();
 	}
+}
+
+// rc14 emits a message delivered after an offline period as "append", already
+// acknowledged to WhatsApp. It uses the same type for content it builds from
+// newsletter, call, and disappearing-message notifications, online or offline.
+function isSyntheticAppend(remoteJid: string, message: proto.IMessage): boolean {
+	return (
+		isJidNewsletter(remoteJid) === true ||
+		Boolean(message.call) ||
+		message.protocolMessage?.type === proto.Message.ProtocolMessage.Type.EPHEMERAL_SETTING
+	);
 }
 
 function disconnectReason(error: unknown): number | undefined {

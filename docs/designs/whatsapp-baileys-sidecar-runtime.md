@@ -115,7 +115,12 @@ downward or upward within validated hard bounds. Ingress sequence uses SQLite
 `AUTOINCREMENT`, so acknowledging an empty queue does not reset it on restart.
 
 Each inbound `messages.upsert` batch is committed synchronously before the
-Baileys event handler returns. This transport does not claim control of a
+Baileys event handler returns. That includes `append` batches: rc14 uses this
+type for messages that arrived while the sidecar was disconnected, after it has
+already acknowledged them to WhatsApp. History sync, own messages, stubs, and
+the newsletter, call, and disappearing-message entries that rc14 also reports
+as `append` stay out. A deliberate stop keeps the listener attached until the
+socket has closed. This transport does not claim control of a
 provider ACK that Baileys does not expose. FastAPI acknowledges a spool
 sequence only after its durable inbox transaction commits. Corrupt state,
 capacity exhaustion, transaction/write failure, or an unavailable durability
