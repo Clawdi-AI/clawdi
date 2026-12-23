@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
@@ -64,7 +64,47 @@ import {
 	skillInvalidationKey,
 	staleSkillProjectionProjectIds,
 	stopForDisconnectedAgent,
+	suppressDaemonRestart,
 } from "./sync-engine";
+
+// An engine that stops for good unloads the launchd job on macOS. Every test in
+// this file gets a stub launchctl, so none can stop a developer's own daemon.
+let launchctlRoot = "";
+let pathWithoutStub: string | undefined;
+const launchctlCalls = () => join(launchctlRoot, "calls");
+
+beforeAll(() => {
+	launchctlRoot = mkdtempSync(join(tmpdir(), "clawdi-launchctl-"));
+	writeFileSync(
+		join(launchctlRoot, "launchctl"),
+		`#!/bin/sh\necho "$*" >> '${launchctlCalls()}'\n`,
+		{ mode: 0o755 },
+	);
+	pathWithoutStub = process.env.PATH;
+	process.env.PATH = `${launchctlRoot}:${pathWithoutStub ?? ""}`;
+});
+
+afterAll(() => {
+	process.env.PATH = pathWithoutStub;
+	rmSync(launchctlRoot, { recursive: true, force: true });
+});
+
+it("sends launchd removals to the stub launchctl", async () => {
+	const platform = process.platform;
+	const exitCode = process.exitCode;
+	Object.defineProperty(process, "platform", { value: "darwin" });
+	try {
+		suppressDaemonRestart("codex");
+		expect(process.exitCode).toBe(2);
+	} finally {
+		Object.defineProperty(process, "platform", { value: platform });
+		process.exitCode = exitCode ?? 0;
+	}
+	const calls = () =>
+		existsSync(launchctlCalls()) ? readFileSync(launchctlCalls(), "utf8").trim().split("\n") : [];
+	for (let i = 0; i < 200 && calls().length < 2; i++) await Bun.sleep(10);
+	expect(calls().sort()).toEqual(["remove ai.clawdi.serve", "remove ai.clawdi.serve.codex"]);
+});
 
 function queueModules(adapter: AgentAdapter, projectId = "project-1") {
 	return {
