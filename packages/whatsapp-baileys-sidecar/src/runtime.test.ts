@@ -422,6 +422,199 @@ describe("physical Baileys runtime", () => {
 		await runtime.stop();
 	});
 
+	it("stores a message delivered after a restart exactly once", async () => {
+		const sessionDir = mkdtempSync(join(tmpdir(), "clawdi-wa-runtime-offline-"));
+		const config = { ...sidecarConfig(), sessionDir };
+		const runtimes: BaileysSocketRuntime[] = [];
+		const open = async () => {
+			const harness = createHarness();
+			const runtime = new BaileysSocketRuntime(config, {
+				socketFactory: harness.dependencies.socketFactory,
+			});
+			runtimes.push(runtime);
+			await runtime.startQrPairing();
+			harness.events.emit("connection.update", { connection: "open" });
+			return { harness, runtime };
+		};
+		try {
+			await (await open()).runtime.stop();
+
+			const restarted = await open();
+			restarted.harness.events.emit("messages.upsert", {
+				type: "append",
+				messages: [inboundMessage("offline-1", { conversation: "sent during restart" })],
+			});
+			const stored = restarted.runtime.providerEvents(10);
+			expect(stored).toHaveLength(1);
+			expect(stored[0]).toMatchObject({ messageId: "offline-1", fromMe: false });
+			await restarted.runtime.stop();
+
+			// An unacknowledged event is replayed as the same event, not a new one.
+			const reopened = await open();
+			expect(reopened.runtime.providerEvents(10)).toEqual(stored);
+			reopened.runtime.acknowledgeProviderEvents(stored[0]?.sequence ?? 0);
+			expect(reopened.runtime.providerEvents(10)).toEqual([]);
+		} finally {
+			for (const runtime of runtimes) await runtime.stop();
+			rmSync(sessionDir, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps history, own messages, and synthetic appends out of the inbox", async () => {
+		const harness = createHarness();
+		const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
+		await runtime.start();
+		const { Type } = proto.Message.ProtocolMessage;
+		const own = { fromMe: true };
+
+		harness.events.emit("messaging-history.set", {
+			chats: [],
+			contacts: [],
+			messages: [inboundMessage("history", { conversation: "old" })],
+		});
+		harness.events.emit("messages.upsert", {
+			type: "append",
+			messages: [
+				inboundMessage("own", { conversation: "own" }, own),
+				inboundMessage(
+					"history-notification",
+					{ protocolMessage: { type: Type.HISTORY_SYNC_NOTIFICATION } },
+					own,
+				),
+				inboundMessage("stub", undefined),
+				inboundMessage("call", { call: { callKey: Buffer.from("key") } }),
+				inboundMessage("group-setting", {
+					protocolMessage: { type: Type.EPHEMERAL_SETTING, ephemeralExpiration: 86_400 },
+				}),
+				inboundMessage(
+					"newsletter",
+					{ conversation: "post" },
+					{ remoteJid: "120363000000000000@newsletter" },
+				),
+				inboundMessage("offline", { conversation: "hello" }),
+			],
+		});
+
+		expect(harness.providerEventBatches.flat().map((event) => event.messageId)).toEqual([
+			"offline",
+		]);
+		await runtime.stop();
+	});
+
+	it.each(["notify", "append"])(
+		"stores the retry of a partly decrypted message, not the partial one (%s)",
+		async (type) => {
+			const harness = createHarness();
+			const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
+			await runtime.start();
+			const group = { remoteJid: "120363000000000000@g.us" };
+
+			harness.events.emit("messages.upsert", {
+				type,
+				messages: [
+					{
+						...inboundMessage(
+							"group-1",
+							{ senderKeyDistributionMessage: { groupId: group.remoteJid } },
+							group,
+						),
+						messageStubType: proto.WebMessageInfo.StubType.CIPHERTEXT,
+					},
+				],
+			});
+			harness.events.emit("messages.upsert", {
+				type,
+				messages: [inboundMessage("group-1", { conversation: "retried" }, group)],
+			});
+
+			const stored = harness.providerEventBatches.flat();
+			expect(stored).toHaveLength(1);
+			expect(
+				proto.Message.decode(Buffer.from(stored[0]?.messageProtoBase64 ?? "", "base64"))
+					.conversation,
+			).toBe("retried");
+			await runtime.stop();
+		},
+	);
+
+	it.each(["notify", "append"])(
+		"skips status broadcasts but keeps broadcast-list messages (%s)",
+		async (type) => {
+			const harness = createHarness();
+			const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
+			await runtime.start();
+			const remoteJidAlt = "15550001111@s.whatsapp.net";
+			const text = { conversation: "hello" };
+
+			harness.events.emit("messages.upsert", {
+				type,
+				messages: [
+					inboundMessage("status", text, { remoteJid: "status@broadcast", remoteJidAlt }),
+					inboundMessage("list", text, { remoteJid: "1700000000@broadcast", remoteJidAlt }),
+				],
+			});
+
+			expect(harness.providerEventBatches.flat().map((event) => event.messageId)).toEqual(["list"]);
+			await runtime.stop();
+		},
+	);
+
+	it("skips only offline messages older than 24 hours before the inbox write", async () => {
+		const harness = createHarness();
+		const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
+		await runtime.start();
+		const now = Math.floor(Date.now() / 1_000);
+		const day = 24 * 60 * 60;
+		const text = { conversation: "hello" };
+
+		harness.events.emit("messages.upsert", {
+			type: "append",
+			messages: [
+				inboundMessage("outside", text, {}, now - day - 60),
+				inboundMessage("outside-long", text, {}, { toNumber: () => now - day - 60 }),
+				inboundMessage("inside", text, {}, now - day + 60),
+				inboundMessage("missing", text, {}, null),
+				inboundMessage("unreadable", text, {}, Number.NaN),
+			],
+		});
+		harness.events.emit("messages.upsert", {
+			type: "notify",
+			messages: [inboundMessage("old-live", text, {}, now - 30 * day)],
+		});
+
+		expect(
+			harness.providerEventBatches.map((batch) => batch.map((event) => event.messageId)),
+		).toEqual([["inside", "missing", "unreadable"], ["old-live"]]);
+		await runtime.stop();
+	});
+
+	it("stores messages the provider emits while the socket is closing", async () => {
+		const harness = createHarness({
+			onEnd: () => {
+				harness.events.emit("messages.upsert", {
+					type: "append",
+					messages: [inboundMessage("closing-1", { conversation: "sent during shutdown" })],
+				});
+				// A login finishing late must not revive a stopping runtime.
+				harness.events.emit("connection.update", { connection: "open" });
+				harness.events.emit("connection.update", {
+					connection: "close",
+					lastDisconnect: { error: { output: { statusCode: DisconnectReason.connectionLost } } },
+				});
+			},
+		});
+		const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
+		await runtime.start();
+
+		await runtime.stop();
+
+		expect(harness.providerEventBatches.flat().map((event) => event.messageId)).toEqual([
+			"closing-1",
+		]);
+		expect(harness.stateClosed).toBe(true);
+		expect(runtime.health()).toMatchObject({ status: "stopped", connected: false });
+	});
+
 	it("fail-stops instead of dropping an inbound event when spool persistence fails", async () => {
 		const harness = createHarness({ failInboxWrite: true });
 		const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
@@ -705,10 +898,24 @@ type HarnessOptions = {
 	failRetryWrite?: boolean;
 	cancelFailures?: number;
 	logoutFailures?: number;
+	onEnd?: () => void;
 	onAppendProviderEvents?: () => void;
 	onStoreRetryMessage?: () => void;
 	onRelayMessage?: (message: proto.IMessage) => void;
 };
+
+function inboundMessage(
+	id: string,
+	message: proto.IMessage | undefined,
+	key: { fromMe?: boolean; remoteJid?: string; remoteJidAlt?: string } = {},
+	messageTimestamp: unknown = Math.floor(Date.now() / 1_000),
+) {
+	return {
+		key: { id, remoteJid: "15550001111@s.whatsapp.net", fromMe: false, ...key },
+		messageTimestamp,
+		message,
+	};
+}
 
 function createHarness(options: HarnessOptions = {}) {
 	const events = new EventEmitter();
@@ -801,6 +1008,7 @@ function createHarness(options: HarnessOptions = {}) {
 			ev: events,
 			async end(error) {
 				endedErrors.push(error ?? new Error("socket ended"));
+				options.onEnd?.();
 				if (cancelFailuresRemaining > 0) {
 					cancelFailuresRemaining -= 1;
 					throw new Error("injected cancel failure");

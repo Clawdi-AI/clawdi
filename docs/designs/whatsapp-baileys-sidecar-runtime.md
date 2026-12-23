@@ -115,8 +115,29 @@ downward or upward within validated hard bounds. Ingress sequence uses SQLite
 `AUTOINCREMENT`, so acknowledging an empty queue does not reset it on restart.
 
 Each inbound `messages.upsert` batch is committed synchronously before the
-Baileys event handler returns. This transport does not claim control of a
-provider ACK that Baileys does not expose. FastAPI acknowledges a spool
+Baileys event handler returns. That includes `append` batches: rc14 uses this
+type for messages that arrived while the sidecar was disconnected, after it has
+already acknowledged them to WhatsApp. History sync, own messages, stubs, and
+the newsletter, call, and disappearing-message entries that rc14 also reports
+as `append` stay out. A deliberate stop keeps the listener attached until the
+socket has closed.
+
+Two kinds of message are skipped both live and offline. When rc14 decrypts only
+part of a message, it marks it `CIPHERTEXT` and requests a retry with the same
+id; only the successful retry is stored, because the backend would drop it as a
+duplicate of the partial one. Status broadcasts (`status@broadcast`) are never
+stored, because they can carry a contact's address and match that contact's
+direct chat. Messages sent through other broadcast lists are kept.
+
+Offline (`append`) messages whose WhatsApp timestamp is more than 24 hours old
+are skipped before the inbox write, so an old backlog cannot fill the inbox or
+replay old commands. The limit matches `TELEGRAM_UPDATE_RETENTION` in
+`backend/app/services/channels.py`. Customers get no answer to skipped messages,
+although WhatsApp shows them as delivered; the sidecar logs only how many it
+skipped. Messages without a readable timestamp are kept, and live (`notify`)
+messages have no age limit.
+
+This transport does not claim control of a provider ACK that Baileys does not expose. FastAPI acknowledges a spool
 sequence only after its durable inbox transaction commits. Corrupt state,
 capacity exhaustion, transaction/write failure, or an unavailable durability
 mode fail-stops the physical socket instead of logging and dropping an event.

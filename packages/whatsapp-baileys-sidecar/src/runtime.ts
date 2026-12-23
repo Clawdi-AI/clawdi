@@ -5,6 +5,8 @@ import {
 	type CacheStore,
 	type ConnectionState,
 	DisconnectReason,
+	isJidNewsletter,
+	isJidStatusBroadcast,
 	isLidUser,
 	jidDecode,
 	jidEncode,
@@ -38,6 +40,8 @@ import {
 const RECONNECT_DELAY_MS = 3_000;
 const FIRST_QR_TTL_MS = 60_000;
 const ROTATED_QR_TTL_MS = 20_000;
+// Matches TELEGRAM_UPDATE_RETENTION in backend/app/services/channels.py.
+const OFFLINE_MESSAGE_RETENTION_MS = 24 * 60 * 60 * 1_000;
 const REMOTE_LOGOUT_REASON = "remote_logged_out";
 const E164_DIGITS = /^[1-9][0-9]{6,14}$/;
 const TRANSIENT_DISCONNECT_REASONS = new Set<number>([
@@ -186,14 +190,13 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 			clearTimeout(this.reconnectTimer);
 			this.reconnectTimer = undefined;
 		}
-		const socket = this.socket;
-		this.socket = null;
 		this.status = "stopped";
 		try {
-			if (socket) {
-				await socket.end(new Error("Clawdi WhatsApp provider transport stopped"));
-			}
+			// rc14 can still emit already acknowledged messages while end() waits
+			// for the WebSocket to close. Stay attached so they reach the inbox.
+			await this.socket?.end(new Error("Clawdi WhatsApp provider transport stopped"));
 		} finally {
+			this.socket = null;
 			this.closeState();
 		}
 	}
@@ -454,13 +457,24 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 			}
 		});
 		socket.ev.on("messages.upsert", ({ messages, type }) => {
-			if (this.socket !== socket || type !== "notify") return;
+			if (this.socket !== socket) return;
 			try {
 				const events: ProviderMessageEventInput[] = [];
+				let expiredCount = 0;
 				for (const message of messages) {
 					const remoteJid = message.key.remoteJid;
 					const messageId = message.key.id;
 					if (!remoteJid || !messageId || !message.message || message.key.fromMe === true) continue;
+					if (isJidStatusBroadcast(remoteJid)) continue;
+					// rc14 keeps the parts it decrypted and requests a retry with the same
+					// id. Storing the partial message would make that retry a duplicate.
+					if (message.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT) continue;
+					if (type === "append" && isSyntheticAppend(remoteJid, message.message)) continue;
+					const timestamp = messageTimestampField(message.messageTimestamp);
+					if (type === "append" && isExpiredOfflineMessage(timestamp.messageTimestamp)) {
+						expiredCount += 1;
+						continue;
+					}
 					events.push({
 						eventType: "messages.upsert",
 						messageId,
@@ -470,11 +484,14 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 						...optionalEventString(message.key, "participantAlt"),
 						fromMe: false,
 						...(message.pushName ? { pushName: message.pushName } : {}),
-						...messageTimestampField(message.messageTimestamp),
+						...timestamp,
 						messageProtoBase64: Buffer.from(
 							proto.Message.encode(message.message).finish(),
 						).toString("base64"),
 					});
+				}
+				if (expiredCount > 0) {
+					this.logger.warn({ expiredCount }, "Skipped expired offline WhatsApp messages");
 				}
 				this.providerState.appendProviderEvents(events);
 			} catch (error: unknown) {
@@ -482,7 +499,7 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 			}
 		});
 		socket.ev.on("connection.update", (update) => {
-			if (this.socket !== socket) return;
+			if (this.socket !== socket || this.status === "stopped") return;
 			const { connection, lastDisconnect, qr } = update;
 			if (qr && this.pairingMethod !== "code") {
 				this.pairingMethod = "qr";
@@ -501,7 +518,6 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 			}
 			if (connection !== "close") return;
 			this.socket = null;
-			if (this.status === "stopped") return;
 			this.status = "disconnected";
 			const reason = disconnectReason(lastDisconnect?.error);
 			if (this.fatalReason) {
@@ -671,6 +687,25 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 		this.stateClosed = true;
 		this.providerState.close();
 	}
+}
+
+// rc14 emits a message delivered after an offline period as "append", already
+// acknowledged to WhatsApp. It uses the same type for content it builds from
+// newsletter, call, and disappearing-message notifications, online or offline.
+function isSyntheticAppend(remoteJid: string, message: proto.IMessage): boolean {
+	return (
+		isJidNewsletter(remoteJid) === true ||
+		Boolean(message.call) ||
+		message.protocolMessage?.type === proto.Message.ProtocolMessage.Type.EPHEMERAL_SETTING
+	);
+}
+
+// Without a readable timestamp the age is unknown, so the message is kept.
+function isExpiredOfflineMessage(timestampSeconds: number | undefined): boolean {
+	return (
+		timestampSeconds !== undefined &&
+		timestampSeconds * 1_000 < Date.now() - OFFLINE_MESSAGE_RETENTION_MS
+	);
 }
 
 function disconnectReason(error: unknown): number | undefined {
