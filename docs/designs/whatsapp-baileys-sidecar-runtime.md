@@ -122,6 +122,13 @@ the newsletter, call, and disappearing-message entries that rc14 also reports
 as `append` stay out. A deliberate stop keeps the listener attached until the
 socket has closed.
 
+Two kinds of message are skipped both live and offline. When rc14 decrypts only
+part of a message, it marks it `CIPHERTEXT` and requests a retry with the same
+id; only the successful retry is stored, because the backend would drop it as a
+duplicate of the partial one. Status broadcasts (`status@broadcast`) are never
+stored, because they can carry a contact's address and match that contact's
+direct chat. Messages sent through other broadcast lists are kept.
+
 Offline (`append`) messages whose WhatsApp timestamp is more than 24 hours old
 are skipped before the inbox write, so an old backlog cannot fill the inbox or
 replay old commands. The limit matches `TELEGRAM_UPDATE_RETENTION` in

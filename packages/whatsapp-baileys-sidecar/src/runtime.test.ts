@@ -501,6 +501,64 @@ describe("physical Baileys runtime", () => {
 		await runtime.stop();
 	});
 
+	it.each(["notify", "append"])(
+		"stores the retry of a partly decrypted message, not the partial one (%s)",
+		async (type) => {
+			const harness = createHarness();
+			const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
+			await runtime.start();
+			const group = { remoteJid: "120363000000000000@g.us" };
+
+			harness.events.emit("messages.upsert", {
+				type,
+				messages: [
+					{
+						...inboundMessage(
+							"group-1",
+							{ senderKeyDistributionMessage: { groupId: group.remoteJid } },
+							group,
+						),
+						messageStubType: proto.WebMessageInfo.StubType.CIPHERTEXT,
+					},
+				],
+			});
+			harness.events.emit("messages.upsert", {
+				type,
+				messages: [inboundMessage("group-1", { conversation: "retried" }, group)],
+			});
+
+			const stored = harness.providerEventBatches.flat();
+			expect(stored).toHaveLength(1);
+			expect(
+				proto.Message.decode(Buffer.from(stored[0]?.messageProtoBase64 ?? "", "base64"))
+					.conversation,
+			).toBe("retried");
+			await runtime.stop();
+		},
+	);
+
+	it.each(["notify", "append"])(
+		"skips status broadcasts but keeps broadcast-list messages (%s)",
+		async (type) => {
+			const harness = createHarness();
+			const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
+			await runtime.start();
+			const remoteJidAlt = "15550001111@s.whatsapp.net";
+			const text = { conversation: "hello" };
+
+			harness.events.emit("messages.upsert", {
+				type,
+				messages: [
+					inboundMessage("status", text, { remoteJid: "status@broadcast", remoteJidAlt }),
+					inboundMessage("list", text, { remoteJid: "1700000000@broadcast", remoteJidAlt }),
+				],
+			});
+
+			expect(harness.providerEventBatches.flat().map((event) => event.messageId)).toEqual(["list"]);
+			await runtime.stop();
+		},
+	);
+
 	it("skips only offline messages older than 24 hours before the inbox write", async () => {
 		const harness = createHarness();
 		const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
@@ -849,7 +907,7 @@ type HarnessOptions = {
 function inboundMessage(
 	id: string,
 	message: proto.IMessage | undefined,
-	key: { fromMe?: boolean; remoteJid?: string } = {},
+	key: { fromMe?: boolean; remoteJid?: string; remoteJidAlt?: string } = {},
 	messageTimestamp: unknown = Math.floor(Date.now() / 1_000),
 ) {
 	return {

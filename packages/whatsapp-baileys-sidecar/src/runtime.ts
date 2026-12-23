@@ -6,6 +6,7 @@ import {
 	type ConnectionState,
 	DisconnectReason,
 	isJidNewsletter,
+	isJidStatusBroadcast,
 	isLidUser,
 	jidDecode,
 	jidEncode,
@@ -464,6 +465,10 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 					const remoteJid = message.key.remoteJid;
 					const messageId = message.key.id;
 					if (!remoteJid || !messageId || !message.message || message.key.fromMe === true) continue;
+					if (isJidStatusBroadcast(remoteJid)) continue;
+					// rc14 keeps the parts it decrypted and requests a retry with the same
+					// id. Storing the partial message would make that retry a duplicate.
+					if (message.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT) continue;
 					if (type === "append" && isSyntheticAppend(remoteJid, message.message)) continue;
 					const timestamp = messageTimestampField(message.messageTimestamp);
 					if (type === "append" && isExpiredOfflineMessage(timestamp.messageTimestamp)) {
