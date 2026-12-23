@@ -718,6 +718,9 @@ export function HostedAgentDetail({
 						agentName={availableAgentTitle}
 						projectionStatus={projection.status}
 						sessions={sessions.data?.items ?? []}
+						noSessionsYet={
+							!staticOverview && sessions.isSuccess && sessions.data.items.length === 0
+						}
 						// Behind the overlay the session list shows its empty state, not a skeleton.
 						sessionsLoading={!staticOverview && sessions.isLoading}
 						sessionsError={
@@ -1272,6 +1275,7 @@ function OverviewTab({
 	agentName,
 	projectionStatus,
 	sessions,
+	noSessionsYet,
 	sessionsLoading,
 	sessionsError,
 	onRetrySessions,
@@ -1286,6 +1290,8 @@ function OverviewTab({
 	agentName: string;
 	projectionStatus: HostedProjectionResolution<unknown>["status"];
 	sessions: SessionListItem[];
+	/** True only after the list loaded empty; `sessions` is also empty while unknown. */
+	noSessionsYet: boolean;
 	sessionsLoading: boolean;
 	sessionsError: unknown;
 	onRetrySessions: () => void;
@@ -1481,7 +1487,11 @@ function OverviewTab({
 	const overview = (
 		<div className={hostedAgentOverviewClasses.root}>
 			<AgentOverviewTools>
-				<AgentDashboardOverview agentId={agentId} deployment={deployment} />
+				<AgentDashboardOverview
+					agentId={agentId}
+					deployment={deployment}
+					noSessionsYet={noSessionsYet}
+				/>
 				<OverviewNavigationCard
 					id="channels"
 					title="Chat via channels"

@@ -1,4 +1,5 @@
 import { agentOverviewCopy, runtimeBrowserUiLabel } from "@clawdi/shared/view";
+import { CopyButton } from "@/components/dashboard/add-agent-setup";
 import { OverviewNavigationCard } from "@/components/dashboard/agent-overview-capabilities";
 import type { HostedDeployment } from "@/hosted/billing/contracts";
 import {
@@ -8,12 +9,19 @@ import {
 import { agentSectionLink } from "@/lib/agent-routes";
 import { AGENT_SECTION_NAVIGATION_ITEMS } from "@/lib/navigation-model";
 
+/** The example task from the public "Deploy a Cloud Agent" guide. */
+const STARTER_TASK =
+	"Turn these notes into a checklist: choose a date, invite the team, and prepare an agenda.";
+
 export function AgentDashboardOverview({
 	agentId,
 	deployment,
+	noSessionsYet = false,
 }: {
 	agentId: string;
 	deployment: HostedDeployment;
+	/** The session list loaded and is empty; unknown or failed lists must stay false. */
+	noSessionsYet?: boolean;
 }) {
 	const runtime = deployment.resource.spec.runtime;
 	const available = deploymentRuntimeUiIsReady(deployment);
@@ -34,7 +42,20 @@ export function AgentDashboardOverview({
 				link={available ? agentSectionLink(agentId, "console") : null}
 				disabled={!available}
 				prominent
-			/>
+			>
+				{available && noSessionsYet ? (
+					<div
+						data-starter-task
+						className="flex items-start gap-2 rounded-md border bg-background/60 py-2 pr-2 pl-3"
+					>
+						<div className="min-w-0 flex-1 text-sm">
+							<p className="text-muted-foreground">Try this first task</p>
+							<p>{STARTER_TASK}</p>
+						</div>
+						<CopyButton text={STARTER_TASK} label="Copy first task" />
+					</div>
+				) : null}
+			</OverviewNavigationCard>
 		</div>
 	);
 }

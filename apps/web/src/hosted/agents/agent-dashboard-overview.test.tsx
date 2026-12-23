@@ -112,3 +112,31 @@ test("a provider conflict advisory keeps the dashboard available", () => {
 	expect(markup).not.toContain('disabled=""');
 	expect(markup).toContain("/console");
 });
+
+const STARTER_TASK = "Turn these notes into a checklist";
+
+test("an agent with no sessions yet offers one task to copy outside the chat link", () => {
+	const deployment = advisoryDeployment("ProviderConflict");
+	const markup = renderOverview(
+		<AgentDashboardOverview agentId={deployment.agent_id} deployment={deployment} noSessionsYet />,
+	);
+	const link = markup.slice(markup.indexOf("<a "), markup.indexOf("</a>"));
+	expect(link).toContain("/console");
+	expect(link).not.toContain(STARTER_TASK);
+	expect(link).not.toContain("<button");
+	expect(markup).toContain(STARTER_TASK);
+	expect(markup).toContain('aria-label="Copy first task"');
+});
+
+test("the first task waits for a usable chat and a confirmed empty session list", () => {
+	const ready = advisoryDeployment("ProviderConflict");
+	const withdrawn = advisoryDeployment("RuntimeUiUnavailable");
+	expect(
+		renderOverview(<AgentDashboardOverview agentId={ready.agent_id} deployment={ready} />),
+	).not.toContain(STARTER_TASK);
+	expect(
+		renderOverview(
+			<AgentDashboardOverview agentId={withdrawn.agent_id} deployment={withdrawn} noSessionsYet />,
+		),
+	).not.toContain(STARTER_TASK);
+});

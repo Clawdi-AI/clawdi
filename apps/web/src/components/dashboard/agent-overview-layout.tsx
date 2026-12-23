@@ -4,7 +4,14 @@ import { cn } from "@/lib/utils";
 
 export function AgentOverviewTools({ children }: { children: ReactNode }) {
 	return (
-		<div className={agentOverviewLayoutClasses.tools} data-overview-section="tools">
+		<div
+			className={cn(
+				agentOverviewLayoutClasses.tools,
+				// Equal rows would stretch every stacked card to the height of the starter task.
+				"has-[[data-starter-task]]:auto-rows-auto",
+			)}
+			data-overview-section="tools"
+		>
 			{children}
 		</div>
 	);
