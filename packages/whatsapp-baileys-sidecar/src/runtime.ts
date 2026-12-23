@@ -39,6 +39,8 @@ import {
 const RECONNECT_DELAY_MS = 3_000;
 const FIRST_QR_TTL_MS = 60_000;
 const ROTATED_QR_TTL_MS = 20_000;
+// Matches TELEGRAM_UPDATE_RETENTION in backend/app/services/channels.py.
+const OFFLINE_MESSAGE_RETENTION_MS = 24 * 60 * 60 * 1_000;
 const REMOTE_LOGOUT_REASON = "remote_logged_out";
 const E164_DIGITS = /^[1-9][0-9]{6,14}$/;
 const TRANSIENT_DISCONNECT_REASONS = new Set<number>([
@@ -457,11 +459,17 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 			if (this.socket !== socket) return;
 			try {
 				const events: ProviderMessageEventInput[] = [];
+				let expiredCount = 0;
 				for (const message of messages) {
 					const remoteJid = message.key.remoteJid;
 					const messageId = message.key.id;
 					if (!remoteJid || !messageId || !message.message || message.key.fromMe === true) continue;
 					if (type === "append" && isSyntheticAppend(remoteJid, message.message)) continue;
+					const timestamp = messageTimestampField(message.messageTimestamp);
+					if (type === "append" && isExpiredOfflineMessage(timestamp.messageTimestamp)) {
+						expiredCount += 1;
+						continue;
+					}
 					events.push({
 						eventType: "messages.upsert",
 						messageId,
@@ -471,11 +479,14 @@ export class BaileysSocketRuntime implements BaileysRuntime {
 						...optionalEventString(message.key, "participantAlt"),
 						fromMe: false,
 						...(message.pushName ? { pushName: message.pushName } : {}),
-						...messageTimestampField(message.messageTimestamp),
+						...timestamp,
 						messageProtoBase64: Buffer.from(
 							proto.Message.encode(message.message).finish(),
 						).toString("base64"),
 					});
+				}
+				if (expiredCount > 0) {
+					this.logger.warn({ expiredCount }, "Skipped expired offline WhatsApp messages");
 				}
 				this.providerState.appendProviderEvents(events);
 			} catch (error: unknown) {
@@ -681,6 +692,14 @@ function isSyntheticAppend(remoteJid: string, message: proto.IMessage): boolean 
 		isJidNewsletter(remoteJid) === true ||
 		Boolean(message.call) ||
 		message.protocolMessage?.type === proto.Message.ProtocolMessage.Type.EPHEMERAL_SETTING
+	);
+}
+
+// Without a readable timestamp the age is unknown, so the message is kept.
+function isExpiredOfflineMessage(timestampSeconds: number | undefined): boolean {
+	return (
+		timestampSeconds !== undefined &&
+		timestampSeconds * 1_000 < Date.now() - OFFLINE_MESSAGE_RETENTION_MS
 	);
 }
 

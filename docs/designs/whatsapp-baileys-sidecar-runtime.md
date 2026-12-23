@@ -120,8 +120,17 @@ type for messages that arrived while the sidecar was disconnected, after it has
 already acknowledged them to WhatsApp. History sync, own messages, stubs, and
 the newsletter, call, and disappearing-message entries that rc14 also reports
 as `append` stay out. A deliberate stop keeps the listener attached until the
-socket has closed. This transport does not claim control of a
-provider ACK that Baileys does not expose. FastAPI acknowledges a spool
+socket has closed.
+
+Offline (`append`) messages whose WhatsApp timestamp is more than 24 hours old
+are skipped before the inbox write, so an old backlog cannot fill the inbox or
+replay old commands. The limit matches `TELEGRAM_UPDATE_RETENTION` in
+`backend/app/services/channels.py`. Customers get no answer to skipped messages,
+although WhatsApp shows them as delivered; the sidecar logs only how many it
+skipped. Messages without a readable timestamp are kept, and live (`notify`)
+messages have no age limit.
+
+This transport does not claim control of a provider ACK that Baileys does not expose. FastAPI acknowledges a spool
 sequence only after its durable inbox transaction commits. Corrupt state,
 capacity exhaustion, transaction/write failure, or an unavailable durability
 mode fail-stops the physical socket instead of logging and dropping an event.

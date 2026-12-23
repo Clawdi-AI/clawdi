@@ -501,6 +501,35 @@ describe("physical Baileys runtime", () => {
 		await runtime.stop();
 	});
 
+	it("skips only offline messages older than 24 hours before the inbox write", async () => {
+		const harness = createHarness();
+		const runtime = new BaileysSocketRuntime(sidecarConfig(), harness.dependencies);
+		await runtime.start();
+		const now = Math.floor(Date.now() / 1_000);
+		const day = 24 * 60 * 60;
+		const text = { conversation: "hello" };
+
+		harness.events.emit("messages.upsert", {
+			type: "append",
+			messages: [
+				inboundMessage("outside", text, {}, now - day - 60),
+				inboundMessage("outside-long", text, {}, { toNumber: () => now - day - 60 }),
+				inboundMessage("inside", text, {}, now - day + 60),
+				inboundMessage("missing", text, {}, null),
+				inboundMessage("unreadable", text, {}, Number.NaN),
+			],
+		});
+		harness.events.emit("messages.upsert", {
+			type: "notify",
+			messages: [inboundMessage("old-live", text, {}, now - 30 * day)],
+		});
+
+		expect(
+			harness.providerEventBatches.map((batch) => batch.map((event) => event.messageId)),
+		).toEqual([["inside", "missing", "unreadable"], ["old-live"]]);
+		await runtime.stop();
+	});
+
 	it("stores messages the provider emits while the socket is closing", async () => {
 		const harness = createHarness({
 			onEnd: () => {
@@ -821,10 +850,11 @@ function inboundMessage(
 	id: string,
 	message: proto.IMessage | undefined,
 	key: { fromMe?: boolean; remoteJid?: string } = {},
+	messageTimestamp: unknown = Math.floor(Date.now() / 1_000),
 ) {
 	return {
 		key: { id, remoteJid: "15550001111@s.whatsapp.net", fromMe: false, ...key },
-		messageTimestamp: 123,
+		messageTimestamp,
 		message,
 	};
 }
