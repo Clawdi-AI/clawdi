@@ -96,17 +96,24 @@ locking semantics.
 
 The database is immutably bound to the canonical provider account UUID and
 schema before auth opens. Its release/Web tuple records immutable audited
-state-format provenance, not the current process identity. rc14 accepts only
-these exact provenance pairs and leaves existing metadata unchanged:
+state-format provenance, not the current process identity. The sidecar
+accepts only these exact provenance pairs and leaves existing metadata unchanged:
 
 - rc13 with `2.3000.1035194821`;
 - rc14 with `2.3000.1043857760`;
-- rc14 with `2.3000.1060042243`, recorded for new databases.
+- rc14 with `2.3000.1060042243`;
+- 7.3.0 with `2.3000.1060042243`, recorded for new databases.
 
 An older sidecar refuses a database whose pair it does not know. It changes
-nothing, and the database opens again after a roll forward. Unknown, mixed,
-missing, or extra metadata fails closed and requires an explicit complete
-migration; startup never rewrites provenance or partially imports the removed
+nothing, and the database opens again after a roll forward. A database created
+by rc14 keeps its pair, so the rc14 image still opens it after 7.3.0 has written
+to it: libsignal 7 stores sessions and sender keys in the libsignal 6 format.
+Baileys 7.3.0 also writes one `message-secret` key per message with no age
+limit. The store does not persist that category; Baileys keeps recent secrets
+in memory.
+
+Unknown, mixed, missing, or extra metadata fails closed and requires an explicit
+complete migration; startup never rewrites provenance or partially imports the removed
 JSON/multi-file state. Existing database/WAL/shared-memory paths are verified
 as regular files before SQLite opens them, so a symlinked state path fails
 closed. The default
@@ -122,15 +129,13 @@ capacity exhaustion, transaction/write failure, or an unavailable durability
 mode fail-stops the physical socket instead of logging and dropping an event.
 
 Production does not call `fetchLatestBaileysVersion()`. Baileys is fixed at
-`7.0.0-rc14`, and the configured Web version is exactly
-`2.3000.1060042243`. The package was audited on 2026-08-02 against the official
+`7.3.0`, and the configured Web version is exactly
+`2.3000.1060042243`. The package was audited on 2026-12-23 against the official
 npm artifact (integrity
-`sha512-WK+X8ju8TPGxvWIsP8hrY6JB6FltYuFe+vsqKfjOYX25JObij9qLf2c3ZGdl1Q+vhFwbnT+AZmWAB5pTvzmSiQ==`)
+`sha512-TP6vhA/AfAQAiuaJNpp9X05GN0QAPQAnlDxGGuCzXGE4jhjnLauPeCTwoKjJXFA1TdmZ87uTbY76XYDiV9ltgQ==`)
 and upstream source commit
-[`7e7b0757`](https://github.com/WhiskeySockets/Baileys/blob/7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a/src/Defaults/index.ts).
-That source defaults to Web version `2.3000.1043857760`, which WhatsApp now
-rejects with 405 on new logins. The current value is the Baileys `master`
-default, adopted on 2026-12-23. Reconciliation is deliberate: update the
+[`45acb77a`](https://github.com/WhiskeySockets/Baileys/blob/45acb77abe0bfe41d40928db5c7f3b363ddb3330/packages/baileys/src/Defaults/index.ts),
+which defaults to the same Web version. Reconciliation is deliberate: update the
 fixed package release, audited source/tuple, tests, and documentation together,
 then explicitly audit any newly accepted state-format provenance pair.
 
@@ -221,7 +226,8 @@ duplicated, ambiguous, partially changed, or simultaneously present forms fail
 closed before any target mutation. Arbitrary bytes outside the hunk ranges are
 preserved.
 
-The separate rc14 qualification used the official npm artifact without
+The separate rc14 qualification, still run from the CLI's `baileys-rc14` test
+dependency, used the official npm artifact without
 changing either consumer dependency. All nine strict contexts apply exactly to
 rc14. `noise-handler.js` and its declaration are byte-identical to rc13;
 `socket.js` has SHA-256

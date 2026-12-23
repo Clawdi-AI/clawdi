@@ -20,7 +20,6 @@ const dockerfile = readFileSync(
 	"utf8",
 );
 const lockfile = readFileSync(resolve(repoRoot, "bun.lock"), "utf8");
-const libsignalPatch = readFileSync(resolve(repoRoot, "patches/libsignal@6.0.0.patch"), "utf8");
 const cliPackage = readFileSync(resolve(repoRoot, "packages/cli/package.json"), "utf8");
 const cliVersion = (JSON.parse(cliPackage) as { version: string }).version;
 const cliRevisionProbeVersion = `${cliVersion}-revision-probe`;
@@ -217,6 +216,39 @@ describe("WhatsApp sidecar production deployment contract", () => {
 		}
 	});
 
+	test("hashes the libsignal patch only for historical snapshots that lock it", () => {
+		const patchPath = "patches/libsignal@6.0.0.patch";
+		const workspaceCopy = "COPY apps/web/package.json apps/web/package.json\n";
+		const patchedDockerfile = dockerfile.replaceAll(
+			workspaceCopy,
+			`COPY ${patchPath} ${patchPath}\n${workspaceCopy}`,
+		);
+		const lock = Bun.JSONC.parse(lockfile) as Record<string, unknown>;
+		const patchedLock = { ...lock, patchedDependencies: { "libsignal@6.0.0": patchPath } };
+		const revision = (dockerSource: string, lockSource: unknown, patch: string) =>
+			calculateWhatsAppSidecarDeploymentRevision(
+				repoRoot,
+				new Map([
+					["packages/whatsapp-baileys-sidecar/Dockerfile", dockerSource],
+					["bun.lock", JSON.stringify(lockSource)],
+					[patchPath, patch],
+				]),
+			);
+
+		expect(revision(patchedDockerfile, patchedLock, "first")).not.toBe(
+			revision(patchedDockerfile, patchedLock, "second"),
+		);
+		expect(revision(dockerfile, lock, "first")).toBe(revision(dockerfile, lock, "second"));
+		for (const [dockerSource, lockSource] of [
+			[dockerfile, patchedLock],
+			[patchedDockerfile, lock],
+		] as const) {
+			expect(() => revision(dockerSource, lockSource, "first")).toThrow(
+				"WhatsApp sidecar Docker COPY inputs changed",
+			);
+		}
+	});
+
 	test("changes revision for every effective sidecar runtime and build input class", () => {
 		const baseline = calculateWhatsAppSidecarDeploymentRevision(repoRoot);
 		const cases: Array<[string, ReadonlyMap<string, string>]> = [
@@ -240,11 +272,7 @@ describe("WhatsApp sidecar production deployment contract", () => {
 			],
 			[
 				"resolved transitive dependency",
-				new Map([["bun.lock", replaceOnce(lockfile, "sha512-WK+X8ju8", "sha512-XK+X8ju8")]]),
-			],
-			[
-				"transitive dependency patch",
-				new Map([["patches/libsignal@6.0.0.patch", `${libsignalPatch}\n# revision probe\n`]]),
+				new Map([["bun.lock", replaceOnce(lockfile, "sha512-TP6vhA/A", "sha512-UP6vhA/A")]]),
 			],
 			[
 				"compiler configuration",

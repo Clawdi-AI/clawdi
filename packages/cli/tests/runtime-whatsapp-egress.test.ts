@@ -4,7 +4,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 describe("native WhatsApp egress contract", () => {
-	it("qualifies the pinned rc14 physical sidecar artifact", () => {
+	it("qualifies the pinned physical sidecar artifact", () => {
 		const sidecarRoot = join(import.meta.dir, "../../whatsapp-baileys-sidecar");
 		const baileysRoot = realpathSync(join(sidecarRoot, "node_modules/baileys"));
 		const packageJson = JSON.parse(readFileSync(join(baileysRoot, "package.json"), "utf-8")) as {
@@ -19,20 +19,22 @@ describe("native WhatsApp egress contract", () => {
 		const sidecarState = readFileSync(join(sidecarRoot, "src/sqlite-state.ts"), "utf-8");
 		const auditedVersion = readFileSync(join(sidecarRoot, "src/audited-version.ts"), "utf-8");
 		expect(packageJson.name).toBe("@whiskeysockets/baileys");
-		expect(packageJson.version).toBe("7.0.0-rc14");
+		expect(packageJson.version).toBe("7.3.0");
 		expect(createHash("sha256").update(noiseHandler).digest("hex")).toBe(
-			"970f9526ce0e5a6bebf937328b3d835966a9282c0d232f31b5c0bb283531afe8",
+			"9d91cf424e8e10c2a0202b67c41c3bffec49284fc0c41fb68ca2bbab84a1c5c3",
 		);
 		expect(createHash("sha256").update(socket).digest("hex")).toBe(
-			"ff8b19ff02491fa080ee371f066d49c94acb903207dd0d9fdb5548e5a594fb4a",
+			"758977f72f0c513c81a40d34227c0320875b3517a2b0d7c9db4898c6e1d55418",
 		);
 		expect(createHash("sha256").update(noiseTypes).digest("hex")).toBe(
-			"a556ca0b67c3448769ad5ed0d59acbf566a21115fa107cd582b1dcb28c4fd516",
+			"739038372a3464b26d57e4f258dcb8e8d162a11d625d885726410c880e216690",
 		);
 		expect(noiseHandler).toContain(
-			"Curve.verify(WA_CERT_DETAILS.PUBLIC_KEY, certIntermediate.details",
+			"root = { publicKey: WA_CERT_DETAILS.PUBLIC_KEY, serial: WA_CERT_DETAILS.SERIAL }",
 		);
-		expect(noiseHandler).toContain("issuerSerial !== WA_CERT_DETAILS.SERIAL");
+		expect(noiseHandler).toContain(
+			"Curve.verify(Buffer.from(root.publicKey), intermediate.details, intermediate.signature)",
+		);
 		expect(socket).not.toContain("clawdi.managedWhatsAppSocket");
 		expect(noiseTypes).not.toMatch(/\bauthCert\s*[?:]/);
 		expect(sidecarRuntime).not.toContain("authCert");
@@ -44,9 +46,9 @@ describe("native WhatsApp egress contract", () => {
 		expect(sidecarRuntime).not.toContain("fetchLatestBaileysVersion");
 		expect(sidecarState).toContain('["account_id", input.sessionId]');
 		expect(sidecarState).not.toMatch(/process\.kill|unlinkSync/);
-		expect(auditedVersion).toContain('AUDITED_BAILEYS_RELEASE = "7.0.0-rc14"');
+		expect(auditedVersion).toContain('AUDITED_BAILEYS_RELEASE = "7.3.0"');
 		expect(auditedVersion).toContain(
-			'AUDITED_BAILEYS_SOURCE_COMMIT = "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a"',
+			'AUDITED_BAILEYS_SOURCE_COMMIT = "45acb77abe0bfe41d40928db5c7f3b363ddb3330"',
 		);
 		expect(auditedVersion).toContain('AUDITED_WHATSAPP_WEB_VERSION_TEXT = "2.3000.1060042243"');
 	});

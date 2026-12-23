@@ -20,11 +20,9 @@ import {
 	reconcileManagedBaileysCompatibility,
 } from "./managed-baileys-compat";
 
-const repositoryRoot = join(import.meta.dir, "../../../..");
-const pristineBaileysRoot = join(
-	repositoryRoot,
-	"packages/whatsapp-baileys-sidecar/node_modules/baileys",
-);
+// Hermes and OpenClaw carry their own Baileys, so their patch is tested against
+// that release line and not against the sidecar's.
+const pristineBaileysRoot = dirname(Bun.resolveSync("baileys-rc14/package.json", import.meta.dir));
 const qualifiedDefaultsModule = await import(
 	pathToFileURL(join(pristineBaileysRoot, "lib/Defaults/index.js")).href
 );

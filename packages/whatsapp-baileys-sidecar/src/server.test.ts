@@ -29,8 +29,8 @@ class FakeRuntime implements BaileysRuntime {
 			sessionId: "11111111-1111-4111-8111-111111111111",
 			advertisedRelease: {
 				packageName: "@whiskeysockets/baileys",
-				packageVersion: "7.0.0-rc14",
-				sourceCommit: "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
+				packageVersion: "7.3.0",
+				sourceCommit: "45acb77abe0bfe41d40928db5c7f3b363ddb3330",
 				version: [2, 3000, 1_060_042_243],
 			},
 			uptimeSeconds: 1,
@@ -244,8 +244,8 @@ describe("sidecar HTTP contract", () => {
 			sessionId: "11111111-1111-4111-8111-111111111111",
 			advertisedRelease: {
 				packageName: "@whiskeysockets/baileys",
-				packageVersion: "7.0.0-rc14",
-				sourceCommit: "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
+				packageVersion: "7.3.0",
+				sourceCommit: "45acb77abe0bfe41d40928db5c7f3b363ddb3330",
 				version: [2, 3000, 1_060_042_243],
 			},
 			uptimeSeconds: 1,

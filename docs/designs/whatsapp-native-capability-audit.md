@@ -10,7 +10,7 @@ matrix remains evidence for its exact pinned artifacts, not all installed
 Hermes/OpenClaw versions. No live account, pairing QR, external message, or
 production operation was used in this review.
 
-The physical sidecar now pins Baileys rc14 at
+At this review the physical sidecar pinned Baileys rc14 at
 [`7e7b0757`](https://github.com/WhiskeySockets/Baileys/tree/7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a).
 The stock-consumer fixture still pins rc13 through OpenClaw `2026.7.1` and
 Hermes commit `cc4cab2f`. CLI compatibility patch admission is separately

@@ -17,7 +17,7 @@ import {
 
 import { tmpdir } from "node:os";
 
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 
 import { fileURLToPath } from "node:url";
 
@@ -259,10 +259,7 @@ export function hermesManagedBaileysRoot(home: string): string {
 }
 
 export function seedManagedBaileysArtifact(baileysRoot: string): void {
-	const sourceRoot = resolve(
-		import.meta.dir,
-		"../../../whatsapp-baileys-sidecar/node_modules/baileys",
-	);
+	const sourceRoot = dirname(Bun.resolveSync("baileys-rc14/package.json", import.meta.dir));
 	for (const relativePath of [
 		"package.json",
 		...MANAGED_BAILEYS_STATIC_PATCH_TARGETS.map((target) => target.relativePath),

@@ -11,7 +11,7 @@
 		"test:internal": "vitest run"
 	},
 	"dependencies": {
-		"baileys": "npm:@whiskeysockets/baileys@7.0.0-rc14",
+		"baileys": "npm:@whiskeysockets/baileys@7.3.0",
 		"pino": "^10.4.0"
 	},
 	"devDependencies": {

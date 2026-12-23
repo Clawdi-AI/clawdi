@@ -83,7 +83,6 @@ jobs:
               - "config/deploy.yml"
               - "package.json"
               - "bun.lock"
-              - "patches/libsignal@6.0.0.patch"
               - ".dockerignore"
               - ".github/actions/setup-bun-ci/**"
               - ".github/actions/setup-docker-hub-mirror/**"

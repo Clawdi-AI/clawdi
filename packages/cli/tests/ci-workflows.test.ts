@@ -87,12 +87,7 @@ describe("CI routing and coverage", () => {
 				file,
 			).toBe(true);
 		}
-		for (const file of [
-			"bun.lock",
-			"package.json",
-			"packages/shared/package.json",
-			"patches/libsignal@6.0.0.patch",
-		]) {
+		for (const file of ["bun.lock", "package.json", "packages/shared/package.json"]) {
 			expect(
 				paths.some((pattern) => new Bun.Glob(pattern).match(file)),
 				file,
