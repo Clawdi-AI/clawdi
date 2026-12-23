@@ -119,12 +119,15 @@ export function loadChatwoot(): void {
 	if (!BASE_URL || !WEBSITE_TOKEN || load === "started") return;
 	load = "started";
 	if (window.$chatwoot) {
+		if (window.$chatwoot.hasLoaded) return;
 		// The SDK runs only once per page, so a widget that never loaded gets a new frame load.
 		const frame = document.getElementById(WIDGET_FRAME_ID);
-		if (!window.$chatwoot.hasLoaded && frame instanceof HTMLIFrameElement) {
+		if (frame instanceof HTMLIFrameElement) {
 			frame.setAttribute("src", frame.src);
+			return;
 		}
-		return;
+		// The SDK failed before adding its frame, and would skip another run.
+		window.$chatwoot = undefined;
 	}
 	document.getElementById(SCRIPT_ID)?.remove();
 	const script = document.createElement("script");
@@ -132,12 +135,17 @@ export function loadChatwoot(): void {
 	script.src = `${BASE_URL}/packs/js/sdk.js`;
 	script.async = true;
 	script.nonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content ?? "";
+	// A script replaced by a later try can still finish, but no longer decides the outcome.
 	script.onload = () => {
-		prepareChatwootSession();
+		if (!script.isConnected || window.$chatwoot) return;
+		clearOtherUserSession();
 		window.chatwootSDK?.run({ websiteToken: WEBSITE_TOKEN, baseUrl: BASE_URL });
+		if (!window.$chatwoot) return;
+		rememberSessionUser(signedInUserId);
+		// It may finish after the failure message; the next click must not restart it.
+		load = "started";
 	};
 	script.onerror = () => {
-		// A script replaced by a later try no longer decides the outcome.
 		if (script.isConnected) handleLoadFailure(new Error("Failed to load the Chatwoot SDK"));
 	};
 	document.body.appendChild(script);
@@ -146,6 +154,7 @@ export function loadChatwoot(): void {
 /** Lets clicks open the widget, starting with one made before it was ready. */
 export function acceptChatwootOpens(): () => void {
 	acceptingOpens = true;
+	if (load === "failed") load = "started";
 	const open = pendingOpen;
 	dropPendingOpen();
 	if (open && window.$chatwoot) open(window.$chatwoot);
@@ -182,14 +191,13 @@ function storedSessionUser(): string | null {
  * Run before the SDK loads. The SDK restores the last conversation from its cookies before
  * `setUser` can rebind the contact, so cookies left by another user are removed first.
  */
-function prepareChatwootSession(): void {
-	if (signedInUserId === null || storedSessionUser() !== signedInUserId) {
-		for (const name of ["cw_conversation", `cw_user_${WEBSITE_TOKEN}`]) {
-			// biome-ignore lint/suspicious/noDocumentCookie: The Cookie Store API is not available in every supported browser.
-			document.cookie = `${name}=; Max-Age=0; path=/`;
-		}
+function clearOtherUserSession(): void {
+	if (signedInUserId !== null && storedSessionUser() === signedInUserId) return;
+	for (const name of ["cw_conversation", `cw_user_${WEBSITE_TOKEN}`]) {
+		// biome-ignore lint/suspicious/noDocumentCookie: The Cookie Store API is not available in every supported browser.
+		document.cookie = `${name}=; Max-Age=0; path=/`;
 	}
-	rememberSessionUser(signedInUserId);
+	rememberSessionUser(null);
 }
 
 /** Resolves once the loaded widget holds no other user's session. */

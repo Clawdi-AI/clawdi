@@ -4,12 +4,13 @@ import type {} from "./chatwoot.browser";
 const WIDGET = "https://support.example.com";
 
 /**
- * Follows the Website SDK: the frame loads with the `cw_conversation` cookie, `chatwoot:ready`
+ * Follows the Website SDK: it runs once per page, the frame loads with the `cw_conversation` cookie, `chatwoot:ready`
  * fires only for the first load, `reset()` clears the cookies and reloads the frame, and
  * `setUser` shows the new contact only after the server answers.
  */
 const SDK = `
 window.chatwootSDK = { run({ websiteToken, baseUrl }) {
+	if (window.$chatwoot) return;
 	const cookie = (name) => document.cookie.split("; ").find((c) => c.startsWith(name + "="))?.split("=")[1];
 	const drop = (name) => { document.cookie = name + "=; Max-Age=0; path=/"; };
 	const userCookie = "cw_user_" + websiteToken;
@@ -241,5 +242,104 @@ test("a widget that never becomes ready reports the failure, and the next click 
 	await liveChat(page).click();
 	await expect(conversation(page)).toBeVisible();
 	await expect(conversation(page)).toHaveText("Conversation of user-a");
+	expect(await opens(page)).toEqual([true]);
+});
+
+test("a replaced script finishing after an account switch does not claim the old widget", async ({
+	page,
+	context,
+}) => {
+	const widget = await stubWidget(context);
+	widget.releaseSdk();
+	const firstScript = Promise.withResolvers<void>();
+	const frame = Promise.withResolvers<void>();
+	let scripts = 0;
+	await context.route(`${WIDGET}/packs/js/sdk.js?*`, async (route) => {
+		scripts += 1;
+		if (scripts > 1) return route.fallback();
+		await firstScript.promise;
+		return route.fulfill({
+			contentType: "text/javascript",
+			body: `${SDK} document.documentElement.dataset.firstScript = "ran";`,
+		});
+	});
+	await context.route(`${WIDGET}/widget?*`, async (route) => {
+		await frame.promise;
+		return route.fallback();
+	});
+	await context.addCookies([
+		{ name: "cw_conversation", value: "user-a", url: "http://127.0.0.1:3111" },
+		{ name: "cw_user_e2e-website-token", value: "user-a", url: "http://127.0.0.1:3111" },
+	]);
+	await page.addInitScript(() => localStorage.setItem("clawdi.chatwoot-session-user", "user-a"));
+	// Chromium joins a second request for a pending URL; separate URLs let the scripts finish apart.
+	await page.addInitScript(() => {
+		const src = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, "src");
+		let attempt = 0;
+		Object.defineProperty(HTMLScriptElement.prototype, "src", {
+			...src,
+			set(value: string) {
+				src?.set?.call(this, value.endsWith("/sdk.js") ? `${value}?attempt=${++attempt}` : value);
+			},
+		});
+	});
+	await page.clock.install();
+	await page.goto("/e2e/auth/chatwoot.html", { waitUntil: "commit" });
+	await liveChat(page).click();
+	await page.clock.fastForward(15_000);
+	await expect(loadError(page)).toBeVisible();
+
+	// The second script creates user-a's widget, which has not loaded when the account changes.
+	await liveChat(page).click();
+	await expect(page.locator("#chatwoot_live_chat_widget")).toHaveAttribute(
+		"src",
+		/cw_conversation=user-a/,
+	);
+	await page.evaluate(() => window.chatwootTest.signInAs("user-b"));
+	firstScript.resolve();
+	await expect(page.locator("html")).toHaveAttribute("data-first-script", "ran");
+	frame.resolve();
+
+	await liveChat(page).click();
+	await expect(conversation(page)).toBeVisible();
+	await expect(conversation(page)).toHaveText("Conversation of nobody");
+	widget.releaseSetUser();
+	await expect(conversation(page)).toHaveText("Conversation of user-b");
+	await expect(page.locator("#chatwoot_live_chat_widget")).toHaveCount(1);
+	expect(widget.identified).toEqual(["user-b"]);
+});
+
+test("a script finishing after the failure message waits for a new click", async ({
+	page,
+	context,
+}) => {
+	const widget = await stubWidget(context);
+	widget.releaseSetUser();
+	const frame = Promise.withResolvers<void>();
+	await context.route(`${WIDGET}/widget?*`, async (route) => {
+		await frame.promise;
+		return route.fallback();
+	});
+	await page.clock.install();
+	await page.goto("/e2e/auth/chatwoot.html", { waitUntil: "commit" });
+	await liveChat(page).click();
+	await page.clock.fastForward(15_000);
+	await expect(loadError(page)).toBeVisible();
+
+	widget.releaseSdk();
+	const frameElement = page.locator("#chatwoot_live_chat_widget");
+	await expect(frameElement).toBeAttached();
+	expect(await opens(page)).toEqual([]);
+	await frameElement.evaluate((element) => {
+		new MutationObserver(() => {
+			document.documentElement.dataset.frameRestarted = "true";
+		}).observe(element, { attributeFilter: ["src"] });
+	});
+	// The widget is loading normally, so this click waits for it instead of restarting it.
+	await liveChat(page).click();
+	frame.resolve();
+	await expect(conversation(page)).toBeVisible();
+	await expect(conversation(page)).toHaveText("Conversation of user-a");
+	await expect(page.locator("html")).not.toHaveAttribute("data-frame-restarted");
 	expect(await opens(page)).toEqual([true]);
 });
