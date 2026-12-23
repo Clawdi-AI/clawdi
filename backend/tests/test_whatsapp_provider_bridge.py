@@ -1878,7 +1878,7 @@ async def test_channel_health_probes_custom_session_without_ingress_owner(
                     "packageName": "@whiskeysockets/baileys",
                     "packageVersion": "7.0.0-rc14",
                     "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
-                    "version": [2, 3000, 1043857760],
+                    "version": [2, 3000, 1060042243],
                 },
             },
         )
@@ -1976,7 +1976,7 @@ async def test_health_lists_isolate_slow_and_invalid_sessions_without_db_lease(
                     "packageName": "@whiskeysockets/baileys",
                     "packageVersion": "7.0.0-rc14",
                     "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
-                    "version": [2, 3000, 1043857760],
+                    "version": [2, 3000, 1060042243],
                 },
             },
         )
@@ -2151,7 +2151,7 @@ async def test_repeated_health_requests_reach_healthy_tail_without_clock_rotatio
                         "packageName": "@whiskeysockets/baileys",
                         "packageVersion": "7.0.0-rc14",
                         "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
-                        "version": [2, 3000, 1043857760],
+                        "version": [2, 3000, 1060042243],
                     },
                 },
             )

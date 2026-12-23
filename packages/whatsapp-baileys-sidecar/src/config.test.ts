@@ -60,7 +60,7 @@ describe("sidecar config", () => {
 
 			expect(config.port).toBe(9876);
 			expect(config.stateRoot).toBe(stateRoot);
-			expect(config.webVersion).toEqual([2, 3000, 1_043_857_760]);
+			expect(config.webVersion).toEqual([2, 3000, 1_060_042_243]);
 			expect(config.providerInbox).toEqual({
 				maxEvents: 10_000,
 				maxBytes: 256 * 1024 * 1024,

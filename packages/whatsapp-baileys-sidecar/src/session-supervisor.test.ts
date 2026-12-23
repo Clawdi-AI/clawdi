@@ -105,7 +105,7 @@ describe("business-neutral session supervisor", () => {
 				apiToken: "test-token",
 				stateRoot,
 				logLevel: "silent",
-				webVersion: parseAuditedWhatsAppWebVersion("2.3000.1043857760"),
+				webVersion: parseAuditedWhatsAppWebVersion("2.3000.1060042243"),
 				providerInbox: { maxEvents: 100, maxBytes: 1024 * 1024 },
 			},
 			(config) => {
@@ -149,7 +149,7 @@ describe("business-neutral session supervisor", () => {
 			apiToken: "test-token",
 			stateRoot,
 			logLevel: "silent",
-			webVersion: parseAuditedWhatsAppWebVersion("2.3000.1043857760"),
+			webVersion: parseAuditedWhatsAppWebVersion("2.3000.1060042243"),
 			providerInbox: { maxEvents: 100, maxBytes: 1024 * 1024 },
 		};
 
@@ -181,7 +181,7 @@ describe("business-neutral session supervisor", () => {
 				apiToken: "test-token",
 				stateRoot,
 				logLevel: "silent",
-				webVersion: parseAuditedWhatsAppWebVersion("2.3000.1043857760"),
+				webVersion: parseAuditedWhatsAppWebVersion("2.3000.1060042243"),
 				providerInbox: { maxEvents: 100, maxBytes: 1024 * 1024 },
 			},
 			(config) => {
@@ -214,7 +214,7 @@ describe("business-neutral session supervisor", () => {
 			apiToken: "test-token",
 			stateRoot,
 			logLevel: "silent",
-			webVersion: parseAuditedWhatsAppWebVersion("2.3000.1043857760"),
+			webVersion: parseAuditedWhatsAppWebVersion("2.3000.1060042243"),
 			providerInbox: { maxEvents: 100, maxBytes: 1024 * 1024 },
 		});
 
@@ -240,7 +240,7 @@ describe("business-neutral session supervisor", () => {
 				apiToken: "test-token",
 				stateRoot,
 				logLevel: "silent",
-				webVersion: parseAuditedWhatsAppWebVersion("2.3000.1043857760"),
+				webVersion: parseAuditedWhatsAppWebVersion("2.3000.1060042243"),
 				providerInbox: { maxEvents: 100, maxBytes: 1024 * 1024 },
 			},
 			(config) => {

@@ -48,6 +48,6 @@ describe("native WhatsApp egress contract", () => {
 		expect(auditedVersion).toContain(
 			'AUDITED_BAILEYS_SOURCE_COMMIT = "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a"',
 		);
-		expect(auditedVersion).toContain('AUDITED_WHATSAPP_WEB_VERSION_TEXT = "2.3000.1043857760"');
+		expect(auditedVersion).toContain('AUDITED_WHATSAPP_WEB_VERSION_TEXT = "2.3000.1060042243"');
 	});
 });

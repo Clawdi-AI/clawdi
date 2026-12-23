@@ -725,7 +725,11 @@ function validateOrBindMetadata(
 		throw new Error("provider state metadata requires an explicit audited state migration");
 	}
 	const provenance = [actual.get("baileys_release"), actual.get("whatsapp_web_version")];
-	const auditedProvenance = [["7.0.0-rc13", "2.3000.1035194821"], currentProvenance] as const;
+	const auditedProvenance = [
+		["7.0.0-rc13", "2.3000.1035194821"],
+		["7.0.0-rc14", "2.3000.1043857760"],
+		currentProvenance,
+	] as const;
 	if (
 		!auditedProvenance.some(([release, web]) => provenance[0] === release && provenance[1] === web)
 	) {

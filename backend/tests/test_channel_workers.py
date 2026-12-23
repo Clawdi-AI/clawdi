@@ -45,7 +45,7 @@ from app.services.principal_lifecycle_cleanup_worker import PrincipalLifecycleCl
 from app.services.runtime_observation_retention_worker import RuntimeObservationRetentionWorker
 from app.services.session_event_retention_worker import SessionEventRetentionWorker
 from app.services.session_snapshot_retention_worker import SessionSnapshotRetentionWorker
-from app.services.whatsapp_native_transport import _EXPECTED_BAILEYS_RELEASE
+from app.services.whatsapp_native_transport import _ACCEPTED_BAILEYS_RELEASES
 from app.services.whatsapp_sidecar_registry import ConfiguredWhatsAppSidecarRegistry
 from app.workers.channels import (
     ChannelWorkerHealth,
@@ -593,7 +593,7 @@ def _quarantined_sidecar_and_sentry(account_id: UUID) -> Iterator[tuple[str, lis
                     | {
                         "connected": False,
                         "sessionId": str(account_id),
-                        "advertisedRelease": _EXPECTED_BAILEYS_RELEASE,
+                        "advertisedRelease": _ACCEPTED_BAILEYS_RELEASES[0],
                         "user": {
                             "id": "15551234567:17@s.whatsapp.net",
                             "lid": "900000000000001:17@lid",

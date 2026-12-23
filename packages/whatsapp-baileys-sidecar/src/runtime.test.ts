@@ -356,7 +356,7 @@ describe("physical Baileys runtime", () => {
 		await runtime.start();
 
 		expect(harness.socketConfigurations).toHaveLength(1);
-		expect(harness.socketConfigurations[0]?.version).toEqual([2, 3000, 1_043_857_760]);
+		expect(harness.socketConfigurations[0]?.version).toEqual([2, 3000, 1_060_042_243]);
 		await runtime.stop();
 	});
 
@@ -868,7 +868,7 @@ function sidecarConfig(): SidecarSessionConfig {
 		apiToken: "test-token",
 		sessionDir: "/unused/in-memory-test-state",
 		logLevel: "silent",
-		webVersion: parseAuditedWhatsAppWebVersion("2.3000.1043857760"),
+		webVersion: parseAuditedWhatsAppWebVersion("2.3000.1060042243"),
 		providerInbox: { maxEvents: 100, maxBytes: 1024 * 1024 },
 	};
 }
