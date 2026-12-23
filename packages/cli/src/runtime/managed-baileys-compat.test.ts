@@ -22,7 +22,7 @@ import {
 
 // Hermes and OpenClaw carry their own Baileys, so their patch is tested against
 // that release line and not against the sidecar's.
-const pristineBaileysRoot = dirname(Bun.resolveSync("baileys-rc14/package.json", import.meta.dir));
+const pristineBaileysRoot = dirname(require.resolve("baileys-rc14/package.json"));
 const qualifiedDefaultsModule = await import(
 	pathToFileURL(join(pristineBaileysRoot, "lib/Defaults/index.js")).href
 );

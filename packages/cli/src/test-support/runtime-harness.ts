@@ -259,7 +259,7 @@ export function hermesManagedBaileysRoot(home: string): string {
 }
 
 export function seedManagedBaileysArtifact(baileysRoot: string): void {
-	const sourceRoot = dirname(Bun.resolveSync("baileys-rc14/package.json", import.meta.dir));
+	const sourceRoot = dirname(require.resolve("baileys-rc14/package.json"));
 	for (const relativePath of [
 		"package.json",
 		...MANAGED_BAILEYS_STATIC_PATCH_TARGETS.map((target) => target.relativePath),
