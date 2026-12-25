@@ -213,8 +213,8 @@ test("deploy wizard shows the tax a wallet quote includes", async ({ page }, tes
 		funding_source: "wallet",
 		currency: "usd",
 		term_price_cents: 2_000 + (taxCents ?? 0),
-		subtotal_cents: taxCents === null ? null : 2_000,
-		tax_cents: taxCents,
+		// Hosted omits both fields when tax is not calculated.
+		...(taxCents === null ? {} : { subtotal_cents: 2_000, tax_cents: taxCents }),
 		expires_at: "2036-07-16T00:15:00Z",
 		debit_amount_usd: ((2_000 + (taxCents ?? 0)) / 100).toFixed(2),
 		balance_before_usd: "100.00",

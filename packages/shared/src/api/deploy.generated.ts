@@ -2287,12 +2287,12 @@ export interface components {
             amount_cents: number;
             /**
              * Subtotal Cents
-             * @description Amount before tax. Null when tax is not calculated.
+             * @description Amount before tax. Omitted when tax is not calculated.
              */
             subtotal_cents?: number | null;
             /**
              * Tax Cents
-             * @description Tax included in amount_cents. Null when tax is not calculated.
+             * @description Tax included in amount_cents. Omitted when not calculated.
              */
             tax_cents?: number | null;
             /** Amount Usd */
@@ -2535,12 +2535,12 @@ export interface components {
             term_price_cents: number;
             /**
              * Subtotal Cents
-             * @description Amount before tax. Null when tax is not calculated.
+             * @description Amount before tax. Omitted when tax is not calculated.
              */
             subtotal_cents?: number | null;
             /**
              * Tax Cents
-             * @description Tax included in term_price_cents. Null when tax is not calculated.
+             * @description Tax included in term_price_cents. Omitted when not calculated.
              */
             tax_cents?: number | null;
             /** Preview Invoice Id */
@@ -2583,12 +2583,12 @@ export interface components {
             term_price_cents: number;
             /**
              * Subtotal Cents
-             * @description Amount before tax. Null when tax is not calculated.
+             * @description Amount before tax. Omitted when tax is not calculated.
              */
             subtotal_cents?: number | null;
             /**
              * Tax Cents
-             * @description Tax included in term_price_cents. Null when tax is not calculated.
+             * @description Tax included in term_price_cents. Omitted when not calculated.
              */
             tax_cents?: number | null;
             /** Preview Invoice Id */
