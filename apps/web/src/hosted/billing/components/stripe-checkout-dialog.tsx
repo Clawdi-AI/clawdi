@@ -97,7 +97,7 @@ function CheckoutSummaryPanel({ summary }: { summary: StripeCheckoutSummary | nu
 	);
 }
 
-function CheckoutTotals({ rows }: { rows: CheckoutTotalsRow[] }) {
+export function CheckoutTotals({ rows }: { rows: CheckoutTotalsRow[] }) {
 	return (
 		<dl
 			data-hosted="true"

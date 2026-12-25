@@ -21,6 +21,7 @@ export function walletSnapshotForCache(wallet: WalletState): WalletCacheSnapshot
 		auto_reload_card: wallet.auto_reload_card,
 		auto_reload_currency: wallet.auto_reload_currency,
 		auto_reload_required_consent_version: wallet.auto_reload_required_consent_version,
+		auto_reload_adds_tax: wallet.auto_reload_adds_tax,
 		auto_reload_amount_policy: wallet.auto_reload_amount_policy,
 		auto_reload_consent_version: wallet.auto_reload_consent_version,
 		auto_reload_consented_at: wallet.auto_reload_consented_at,
@@ -40,6 +41,8 @@ export function walletSnapshotForCache(wallet: WalletState): WalletCacheSnapshot
 			attempt_id: action.attempt_id,
 			payment_intent_id: action.payment_intent_id,
 			error_code: action.error_code,
+			amount_cents: action.amount_cents,
+			tax_cents: action.tax_cents,
 		},
 	};
 }

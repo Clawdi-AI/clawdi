@@ -90,16 +90,14 @@ export function AutoReloadCard({
 
 	const form = autoReloadFormState(draft);
 	const dirty = autoReloadDraftIsDirty(draft, baseline);
-	const setupRequest = autoReloadSetupRequest(draft, wallet.auto_reload_required_consent_version);
+	const setupRequest = autoReloadSetupRequest(draft, wallet.auto_reload_adds_tax);
 	const setupRequired = autoReloadNeedsSetup(
 		draft,
 		baseline,
 		wallet.auto_reload_has_payment_method,
 	);
 	const taxApplies = autoReloadConsentCoversTax(
-		setupRequired
-			? wallet.auto_reload_required_consent_version
-			: wallet.auto_reload_consent_version,
+		setupRequired ? setupRequest?.consent_version : wallet.auto_reload_consent_version,
 	);
 	const status = autoReloadStatusSummary(wallet);
 	useSettingsEditState({ dirty, busy });
@@ -117,7 +115,7 @@ export function AutoReloadCard({
 		wallet.auto_reload_enabled,
 		wallet.auto_reload_has_payment_method,
 		wallet.auto_reload_card,
-		wallet.auto_reload_required_consent_version,
+		wallet.auto_reload_adds_tax,
 		wallet.auto_reload_amount_policy,
 		wallet.auto_reload_threshold_usd,
 		wallet.auto_reload_amount_cents,

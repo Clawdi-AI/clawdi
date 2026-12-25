@@ -96,7 +96,7 @@ describe("auto-reload explicit-save state", () => {
 			auto_reload_amount_cents: 3_000,
 			auto_reload_monthly_cap_cents: 12_500,
 		});
-		expect(autoReloadSetupRequest(draft, wallet.auto_reload_required_consent_version)).toEqual({
+		expect(autoReloadSetupRequest(draft, wallet.auto_reload_adds_tax)).toEqual({
 			consent_version: "wallet_auto_reload_off_session_v2",
 			auto_reload_threshold_usd: "7.5",
 			auto_reload_amount_cents: 3_000,

@@ -163,7 +163,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 					walletSetupCreates,
 					walletState: {
 						...walletState,
-						auto_reload_required_consent_version: "wallet_auto_reload_off_session_v3",
+						auto_reload_adds_tax: true,
 					},
 				});
 				const settings = await _gotoHostedSettingsDialog(page, "billing-wallet");
@@ -180,6 +180,51 @@ for (const colorScheme of ["light", "dark"] as const) {
 				);
 				await expectNoHorizontalOverflow(setup, "auto-reload dialog");
 				await capture(page, testInfo, `auto-reload-${width}-${colorScheme}`);
+				expect(errors).toEqual([]);
+			});
+
+			test("a reload confirmation shows the exact charge", async ({ page }, testInfo) => {
+				const errors = collectBrowserErrors(page);
+				await stubWalletStripeSetup(page);
+				const action = {
+					attempt_id: 1,
+					payment_intent_id: "pi_fixture",
+					client_secret: "pi_fixture_secret_mock",
+					error_code: null,
+				};
+				// The settings changed after the attempt was created.
+				const pending = {
+					...walletState,
+					auto_reload_amount_cents: 5_000,
+					auto_reload_status: "payment_action_required" as const,
+				};
+				await stubHostedApi(page, {
+					walletState: {
+						...pending,
+						auto_reload_action: { ...action, amount_cents: 2_500, tax_cents: 219 },
+					},
+				});
+				let settings = await _gotoHostedSettingsDialog(page, "billing-wallet");
+				let reload = settings.getByTestId("auto-reload-section");
+				await reload.getByRole("button", { name: "Confirm payment", exact: true }).click();
+				const totals = reload.getByTestId("checkout-totals");
+				await expect(totalsRow(totals, "Amount")).toContainText("$25.00");
+				await expect(totalsRow(totals, "Tax")).toContainText("$2.19");
+				await expect(totalsRow(totals, "Total")).toContainText("$27.19");
+				const confirm = reload.getByRole("button", { name: "Confirm $27.19 payment" });
+				await expect(confirm).toBeVisible();
+				await expectNoHorizontalOverflow(settings, "reload confirmation");
+				await confirm.scrollIntoViewIfNeeded();
+				await capture(page, testInfo, `reload-confirm-${width}-${colorScheme}`);
+
+				// An older API sends no amounts for the attempt.
+				await page.unrouteAll({ behavior: "ignoreErrors" });
+				await stubHostedApi(page, { walletState: { ...pending, auto_reload_action: action } });
+				settings = await _gotoHostedSettingsDialog(page, "billing-wallet");
+				reload = settings.getByTestId("auto-reload-section");
+				await reload.getByRole("button", { name: "Confirm payment", exact: true }).click();
+				await expect(reload.getByText("Auto-reload charge: $50.00")).toBeVisible();
+				await expect(reload.getByTestId("checkout-totals")).toHaveCount(0);
 				expect(errors).toEqual([]);
 			});
 

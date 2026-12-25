@@ -1120,7 +1120,7 @@ export async function stubHostedApi(page: Page, options: HostedApiStubOptions = 
 			auto_reload_amount_cents: number;
 			auto_reload_monthly_cap_cents: number;
 			auto_reload_threshold_usd: number | string;
-			consent_version: WalletState["auto_reload_required_consent_version"];
+			consent_version: NonNullable<WalletState["auto_reload_consent_version"]>;
 		}
 	>();
 	const deploymentRequests = new Map<string, DeploymentMutationFixture>();
@@ -1213,7 +1213,7 @@ export async function stubHostedApi(page: Page, options: HostedApiStubOptions = 
 				auto_reload_amount_cents: number;
 				auto_reload_monthly_cap_cents: number;
 				auto_reload_threshold_usd: number | string;
-				consent_version: WalletState["auto_reload_required_consent_version"];
+				consent_version: NonNullable<WalletState["auto_reload_consent_version"]>;
 			};
 			const attempt = options.walletSetupCreates?.length ?? walletSetupSettings.size + 1;
 			const setupIdentity = `wsetup_${(attempt === 1 ? "a" : "b").repeat(64)}`;

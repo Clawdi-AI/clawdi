@@ -3368,6 +3368,10 @@ export interface components {
             client_secret: string;
             /** Error Code */
             error_code?: string | null;
+            /** Amount Cents */
+            amount_cents?: number | null;
+            /** Tax Cents */
+            tax_cents?: number | null;
         };
         /** V2WalletAutoReloadCardSummary */
         V2WalletAutoReloadCardSummary: {
@@ -3505,8 +3509,17 @@ export interface components {
              * @constant
              */
             auto_reload_currency: "usd";
-            /** @default wallet_auto_reload_off_session_v2 */
-            auto_reload_required_consent_version: components["schemas"]["WalletAutoReloadConsentVersion"];
+            /**
+             * Auto Reload Required Consent Version
+             * @default wallet_auto_reload_off_session_v2
+             * @constant
+             */
+            auto_reload_required_consent_version: "wallet_auto_reload_off_session_v2";
+            /**
+             * Auto Reload Adds Tax
+             * @description Whether a new authorization should show that applicable tax is added to each reload. A client that shows it sends the v3 consent.
+             */
+            auto_reload_adds_tax?: boolean | null;
             /**
              * Auto Reload Amount Policy
              * @default wallet_reload_configured_plus_negative_balance_v1
