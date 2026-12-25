@@ -25,6 +25,7 @@ import {
 	idempotencyFingerprint,
 	newIdempotencyKey,
 } from "@/hosted/billing/idempotency";
+import { autoReloadConsentCoversTax } from "@/hosted/billing/wallet/auto-reload-card.logic";
 import {
 	walletSetupIdentityIsCanonical,
 	walletSetupIntentMatchesClientSecret,
@@ -195,10 +196,14 @@ export function AutoReloadSetupDialog({
 	}
 
 	const thresholdCents = usdInputToCents(String(request.auto_reload_threshold_usd));
+	const taxApplies = autoReloadConsentCoversTax(request.consent_version);
+	const cappedAmount = taxApplies ? "amount added, before tax," : "final amount added and charged";
 	const monthlyCap =
 		request.auto_reload_monthly_cap_cents === 0
-			? "There is no monthly limit on the final amount added and charged."
-			: `Auto-reload pauses for the month after the final amount added and charged reaches ${formatCents(request.auto_reload_monthly_cap_cents)}.`;
+			? taxApplies
+				? "There is no monthly limit on the amount added."
+				: "There is no monthly limit on the final amount added and charged."
+			: `Auto-reload pauses for the month after the ${cappedAmount} reaches ${formatCents(request.auto_reload_monthly_cap_cents)}.`;
 
 	return (
 		<Dialog
@@ -236,6 +241,7 @@ export function AutoReloadSetupDialog({
 							<li>
 								Each reload adds {formatCents(request.auto_reload_amount_cents)}, plus any amount
 								needed to bring a negative balance back to $0.
+								{taxApplies ? " Clawdi charges this total plus applicable tax." : null}
 							</li>
 							<li>{monthlyCap}</li>
 							<li>

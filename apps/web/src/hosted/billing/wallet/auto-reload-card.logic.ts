@@ -18,6 +18,15 @@ import {
 	AUTORELOAD_THRESHOLD_MIN_USD,
 } from "@/hosted/billing/wallet/wallet-constants";
 
+type AutoReloadConsentVersion = WalletState["auto_reload_required_consent_version"];
+
+/** Hosted adds tax only to reloads authorized under this consent version. */
+export function autoReloadConsentCoversTax(
+	version: AutoReloadConsentVersion | null | undefined,
+): boolean {
+	return version === "wallet_auto_reload_off_session_v3";
+}
+
 export interface AutoReloadDraft {
 	enabled: boolean;
 	amount: string;
@@ -181,7 +190,7 @@ export function autoReloadRequest(draft: AutoReloadDraft): WalletAutoReloadReque
 
 export function autoReloadSetupRequest(
 	draft: AutoReloadDraft,
-	consentVersion: WalletState["auto_reload_required_consent_version"],
+	consentVersion: AutoReloadConsentVersion,
 ): WalletAutoReloadSetupRequest | null {
 	const state = autoReloadFormState(draft);
 	const threshold = usdCentsToDecimal(state.thresholdCents);

@@ -14,6 +14,7 @@ import {
 	type PaymentIntentClientSecret,
 	walletAutoReloadPaymentIntentClientSecret,
 } from "@/hosted/billing/stripe-client-secret";
+import { autoReloadConsentCoversTax } from "@/hosted/billing/wallet/auto-reload-card.logic";
 import {
 	type PaymentOutcome,
 	StripePaymentForm,
@@ -78,7 +79,8 @@ export function AutoReloadActionConfirm({
 	const declined = action.error_code != null;
 	const variant = declined ? "destructive" : "default";
 	const title = declined ? "Last auto-reload was declined" : "Confirm your last auto-reload";
-	const charge = formatCents(wallet.auto_reload_amount_cents);
+	const amount = formatCents(wallet.auto_reload_amount_cents);
+	const taxApplies = autoReloadConsentCoversTax(wallet.auto_reload_consent_version);
 
 	function onComplete(status: PaymentOutcome) {
 		// The wallet snapshot resolves `auto_reload_action` once the PaymentIntent
@@ -163,8 +165,8 @@ export function AutoReloadActionConfirm({
 			<AlertDescription className="flex flex-col items-start gap-3">
 				<span>
 					{declined
-						? `Your saved card was declined. Retry the ${charge} top-up before the remaining balance runs out.`
-						: `Your bank asked to confirm this ${charge} top-up. Complete it before the remaining balance runs out.`}
+						? `Your saved card was declined. Retry the ${amount} top-up before the remaining balance runs out.`
+						: `Your bank asked to confirm this ${amount} top-up. Complete it before the remaining balance runs out.`}
 				</span>
 				{confirming && clientSecret ? (
 					<div className="w-full">
@@ -173,8 +175,8 @@ export function AutoReloadActionConfirm({
 							returnUrl={buildWalletAutoReloadReturnUrl}
 							onComplete={onComplete}
 							onCancel={cancelConfirmation}
-							summary={`Auto-reload charge: ${charge}`}
-							submitLabel={`${declined ? "Retry" : "Confirm"} ${charge} payment`}
+							summary={`Auto-reload charge: ${amount}${taxApplies ? " plus applicable tax" : ""}`}
+							submitLabel={`${declined ? "Retry" : "Confirm"} ${taxApplies ? "" : `${amount} `}payment`}
 							onSubmittingChange={setPaymentSubmitting}
 						/>
 					</div>

@@ -209,9 +209,9 @@ export function TopUpDialog({
 				open={open}
 				clientSecret={checkoutSecret}
 				title="Top up wallet"
-				description={`Choose a payment method to pay ${formatCents(amountCents)}.`}
+				description={`Choose a payment method to add ${formatCents(amountCents)} to your wallet.`}
 				summary={null}
-				submitLabel={`Pay ${formatCents(amountCents)}`}
+				submitLabel={(total) => `Pay ${total}`}
 				onSubmittingChange={setPaymentSubmitting}
 				onOpenChange={close}
 				onExpired={() => {

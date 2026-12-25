@@ -57,7 +57,7 @@ type StripeCheckoutDialogProps = {
 	summary: StripeCheckoutSummary | null;
 	title: string;
 	cardlessTrial?: boolean;
-	submitLabel?: string;
+	submitLabel?: (total: string) => string;
 	onSubmittingChange?: (submitting: boolean) => void;
 };
 
@@ -126,7 +126,7 @@ function CheckoutElementForm({
 	onSubmittingChange,
 }: {
 	cardlessTrial?: boolean;
-	submitLabel: string;
+	submitLabel: (total: string) => string;
 	onComplete: (paymentStatus: StripeCheckoutPaymentStatus) => void;
 	onExpired: () => void;
 	onLoadError: (message: string) => void;
@@ -272,7 +272,7 @@ function CheckoutElementForm({
 			) : needsAddressForm || collectsTaxAddress ? (
 				<BillingAddressElement />
 			) : null}
-			{readyCheckout.recurring ? <CheckoutTotals rows={checkoutTotalsRows(readyCheckout)} /> : null}
+			<CheckoutTotals rows={checkoutTotalsRows(readyCheckout)} />
 			{missingTaxAddress ? (
 				<p className="text-xs text-muted-foreground" role="status">
 					Enter your billing address to calculate tax.
@@ -301,7 +301,7 @@ function CheckoutElementForm({
 							<Spinner data-icon="inline-start" /> Confirming payment…
 						</>
 					) : collectsPaymentDetails || !readyCheckout.recurring?.trial ? (
-						submitLabel
+						submitLabel(readyCheckout.total.total.amount)
 					) : (
 						"Start free trial"
 					)}
@@ -312,7 +312,7 @@ function CheckoutElementForm({
 }
 
 export function StripeCheckoutDialog({
-	submitLabel = "Subscribe",
+	submitLabel = () => "Subscribe",
 	onSubmittingChange,
 	cardlessTrial,
 	clientSecret,

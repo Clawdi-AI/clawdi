@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import { fixtureAgentId, mutationDeploymentReadFixture } from "./hosted-stub-api";
 import {
+	_gotoHostedSettingsDialog,
 	basicPlan,
 	collectBrowserErrors,
 	expectContainedInOwnerAndViewport,
@@ -13,6 +14,7 @@ import {
 	stubCheckoutTotals,
 	stubCompletedStripeCheckout,
 	stubHostedApi,
+	stubWalletStripeSetup,
 	updateStripeCheckout,
 	walletState,
 } from "./support/hosted-api-stub";
@@ -105,6 +107,79 @@ for (const colorScheme of ["light", "dark"] as const) {
 				await expect(totals.getByText("Tax", { exact: true })).toHaveCount(0);
 				await expect(totalsRow(totals, "Total due today")).toContainText("$10.00");
 				await expect(subscribe).toBeEnabled();
+				expect(errors).toEqual([]);
+			});
+
+			test("wallet top-up follows the live Stripe tax and total", async ({ page }, testInfo) => {
+				const errors = collectBrowserErrors(page);
+				await stubCompletedStripeCheckout(page, {
+					tax: { status: "requires_billing_address" },
+					total: stubCheckoutTotals(2_500),
+				});
+				await stubHostedApi(page, {
+					topUpResponses: [
+						{
+							status: 200,
+							body: {
+								status: "open",
+								flow_type: "checkout_session",
+								checkout_session_id: "cs_topup_tax",
+								payment_intent_id: null,
+								client_secret: "cs_topup_tax_secret_mock",
+								amount_usd: "25.00",
+							},
+						},
+					],
+				});
+				const settings = await _gotoHostedSettingsDialog(page, "billing-wallet");
+				await settings.getByRole("button", { name: "Top up", exact: true }).click();
+				const topUp = page.getByRole("dialog", { name: "Top up wallet", exact: true });
+				await topUp.getByRole("button", { name: "Continue with $25.00" }).click();
+				const totals = topUp.getByTestId("checkout-totals");
+				await expect(topUp).toContainText("add $25.00 to your wallet");
+				await expect(totalsRow(totals, "Total due today")).toContainText("$25.00");
+				await expect(topUp.getByRole("button", { name: "Pay $25.00", exact: true })).toBeDisabled();
+
+				await updateStripeCheckout(page, {
+					tax: { status: "ready" },
+					total: stubCheckoutTotals(2_500, 219),
+				});
+				await expect(totalsRow(totals, "Subtotal")).toContainText("$25.00");
+				await expect(totalsRow(totals, "Tax")).toContainText("$2.19");
+				await expect(totalsRow(totals, "Total due today")).toContainText("$27.19");
+				const pay = topUp.getByRole("button", { name: "Pay $27.19", exact: true });
+				await expect(pay).toBeEnabled();
+				await expectNoHorizontalOverflow(topUp, "top-up dialog");
+				await pay.scrollIntoViewIfNeeded();
+				await capture(page, testInfo, `top-up-${width}-${colorScheme}`);
+				expect(errors).toEqual([]);
+			});
+
+			test("auto-reload authorization covers applicable tax", async ({ page }, testInfo) => {
+				const errors = collectBrowserErrors(page);
+				const walletSetupCreates: Array<{ body: string; idempotencyKey: string | null }> = [];
+				await stubWalletStripeSetup(page);
+				await stubHostedApi(page, {
+					walletSetupCreates,
+					walletState: {
+						...walletState,
+						auto_reload_required_consent_version: "wallet_auto_reload_off_session_v3",
+					},
+				});
+				const settings = await _gotoHostedSettingsDialog(page, "billing-wallet");
+				const autoReload = settings.getByTestId("auto-reload-section");
+				await autoReload.getByRole("switch", { name: "Auto-reload" }).click();
+				await expect(autoReload).toContainText("plus applicable tax.");
+				await autoReload.getByRole("button", { name: "Review and authorize" }).click();
+				const setup = page.getByRole("dialog", { name: "Authorize a card for auto-reload" });
+				await expect(setup).toContainText("Clawdi charges this total plus applicable tax.");
+				await expect(setup).toContainText("after the amount added, before tax, reaches $100.00.");
+				await expect.poll(() => walletSetupCreates.length).toBe(1);
+				expect(JSON.parse(walletSetupCreates[0]?.body ?? "{}").consent_version).toBe(
+					"wallet_auto_reload_off_session_v3",
+				);
+				await expectNoHorizontalOverflow(setup, "auto-reload dialog");
+				await capture(page, testInfo, `auto-reload-${width}-${colorScheme}`);
 				expect(errors).toEqual([]);
 			});
 

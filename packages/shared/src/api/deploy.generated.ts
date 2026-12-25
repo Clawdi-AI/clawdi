@@ -3400,11 +3400,7 @@ export interface components {
         };
         /** V2WalletAutoReloadSetupRequest */
         V2WalletAutoReloadSetupRequest: {
-            /**
-             * Consent Version
-             * @constant
-             */
-            consent_version: "wallet_auto_reload_off_session_v2";
+            consent_version: components["schemas"]["WalletAutoReloadConsentVersion"];
             /** Auto Reload Threshold Usd */
             auto_reload_threshold_usd: number | string;
             /** Auto Reload Amount Cents */
@@ -3433,11 +3429,7 @@ export interface components {
              * @constant
              */
             currency: "usd";
-            /**
-             * Consent Version
-             * @constant
-             */
-            consent_version: "wallet_auto_reload_off_session_v2";
+            consent_version: components["schemas"]["WalletAutoReloadConsentVersion"];
             /**
              * Amount Policy
              * @constant
@@ -3513,20 +3505,15 @@ export interface components {
              * @constant
              */
             auto_reload_currency: "usd";
-            /**
-             * Auto Reload Required Consent Version
-             * @default wallet_auto_reload_off_session_v2
-             * @constant
-             */
-            auto_reload_required_consent_version: "wallet_auto_reload_off_session_v2";
+            /** @default wallet_auto_reload_off_session_v2 */
+            auto_reload_required_consent_version: components["schemas"]["WalletAutoReloadConsentVersion"];
             /**
              * Auto Reload Amount Policy
              * @default wallet_reload_configured_plus_negative_balance_v1
              * @constant
              */
             auto_reload_amount_policy: "wallet_reload_configured_plus_negative_balance_v1";
-            /** Auto Reload Consent Version */
-            auto_reload_consent_version?: "wallet_auto_reload_off_session_v2" | null;
+            auto_reload_consent_version?: components["schemas"]["WalletAutoReloadConsentVersion"] | null;
             /** Auto Reload Consented At */
             auto_reload_consented_at?: string | null;
             /** Auto Reload Threshold Usd */
@@ -3810,6 +3797,8 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** @enum {string} */
+        WalletAutoReloadConsentVersion: "wallet_auto_reload_off_session_v2" | "wallet_auto_reload_off_session_v3";
     };
     responses: never;
     parameters: never;
