@@ -1,4 +1,5 @@
 import type { HostedDeployWallet, HostedWalletBinding } from "@clawdi/shared/api";
+import { transactionDetails, transactionKindLabel } from "@clawdi/shared/view";
 import { parsePositiveInteger } from "../lib/cli-options";
 import { emit } from "../lib/command-output";
 import { isAuthorizationRequired, mapHttpError } from "../lib/errors";
@@ -31,8 +32,12 @@ export async function walletTransactionsCommand(
 	}
 	if (result.items.length === 0) console.log("No wallet transactions.");
 	for (const item of result.items) {
+		const kind =
+			item.kind === "usage_tax"
+				? [transactionKindLabel(item.kind), ...transactionDetails(item)].join(" · ")
+				: item.kind;
 		console.log(
-			`${item.id}  ${item.occurred_at}  ${item.direction} $${item.amount}  ${item.kind}  ${item.status}`,
+			`${item.id}  ${item.occurred_at}  ${item.direction} $${item.amount}  ${kind}  ${item.status}`,
 		);
 	}
 	if (result.has_more)

@@ -1,5 +1,5 @@
 export {
-	transactionComputeDetails,
+	transactionDetails,
 	transactionKindLabel,
 	transactionPaymentSourceLabel,
 	transactionSignedAmount,

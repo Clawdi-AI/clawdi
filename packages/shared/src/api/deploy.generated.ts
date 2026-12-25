@@ -3593,9 +3593,15 @@ export interface components {
         };
         /** V2WalletTransactionContext */
         V2WalletTransactionContext: {
-            /** Plan */
-            plan: string;
-            /** Period Start */
+            /**
+             * Plan
+             * @description Compute plan. Null for a usage tax debit.
+             */
+            plan?: string | null;
+            /**
+             * Period Start
+             * @description Start of the paid compute term, or of the taxed UTC month.
+             */
             period_start?: string | null;
             /** Period End */
             period_end?: string | null;

@@ -31,7 +31,7 @@ import type { WalletTransaction } from "@/hosted/billing/contracts";
 import { billingErrorNormalizer } from "@/hosted/billing/errors";
 import { useWalletTransactions } from "@/hosted/billing/hooks";
 import {
-	transactionComputeDetails,
+	transactionDetails,
 	transactionKindLabel,
 	transactionPaymentSourceLabel,
 	transactionSignedAmount,
@@ -65,7 +65,7 @@ function TransactionAction({
 }
 
 function TransactionDescription({ transaction }: { transaction: WalletTransaction }) {
-	const details = transactionComputeDetails(transaction);
+	const details = transactionDetails(transaction);
 	return (
 		<div className={transactionsSectionClasses.descriptionBody}>
 			<div className={transactionsSectionClasses.label}>

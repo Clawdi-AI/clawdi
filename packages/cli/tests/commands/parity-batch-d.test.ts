@@ -355,6 +355,27 @@ describe("wallet reads", () => {
 		expect(calls[0]).toMatchObject({ path: "/v2/wallet/transactions", query: "?limit=20" });
 	});
 
+	test("names the month a usage tax debit covers", async () => {
+		signIn(true);
+		handler = () =>
+			jsonResponse({
+				items: [
+					{
+						id: "txn-tax",
+						occurred_at: "2027-02-02T00:00:00Z",
+						direction: "debit",
+						amount: "0.66",
+						kind: "usage_tax",
+						status: "applied",
+						context: { period_start: "2027-01-01T00:00:00Z", period_end: "2027-02-01T00:00:00Z" },
+					},
+				],
+				has_more: false,
+			});
+		const result = await cli(["wallet", "transactions"]);
+		expect(result.stdout).toContain("debit $0.66  Sales tax on AI usage · January 2027  applied");
+	});
+
 	test("usage uses days and preserves the API period", async () => {
 		signIn(true);
 		handler = () =>

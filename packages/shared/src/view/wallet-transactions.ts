@@ -25,6 +25,7 @@ const KIND_LABELS: Record<string, string> = {
 	store_refund: "In-app purchase refund",
 	compute_charge: "Compute charge",
 	compute_credit: "Compute credit",
+	usage_tax: "Sales tax on AI usage",
 };
 
 const PAYMENT_SOURCE_LABELS: Record<string, string> = {
@@ -64,7 +65,20 @@ export function transactionSignedAmount(transaction: WalletTransaction): string 
 	return amount === "—" ? amount : `${transaction.direction === "credit" ? "+" : "−"}${amount}`;
 }
 
-export function transactionComputeDetails(transaction: WalletTransaction): string[] {
+/** Usage tax covers a UTC month; the viewer's timezone must not move it to another one. */
+function formatUtcMonth(value: string): string {
+	return new Date(value).toLocaleDateString(undefined, {
+		month: "long",
+		year: "numeric",
+		timeZone: "UTC",
+	});
+}
+
+export function transactionDetails(transaction: WalletTransaction): string[] {
+	if (transaction.kind === "usage_tax") {
+		const month = transaction.context?.period_start;
+		return month ? [formatUtcMonth(month)] : [];
+	}
 	if (!transaction.kind.startsWith("compute_")) return [];
 	const context = transaction.context;
 	if (!context) return ["Plan · Deleted agent", "—"];

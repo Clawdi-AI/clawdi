@@ -28,6 +28,10 @@ export type DeployAmountPresentation = {
 /** Listed plan prices are pre-tax; tax is added on top where it applies. */
 export const PRICES_EXCLUDE_TAX_COPY = "Prices exclude applicable tax.";
 
+/** Wallet-paid AI usage is taxed once a month, from the wallet balance. */
+export const AI_USAGE_EXCLUDES_TAX_COPY =
+	"AI usage prices exclude applicable tax, which is taken from your wallet monthly.";
+
 export const quoteTaxCopy = {
 	subtotal: "Subtotal",
 	tax: "Tax",

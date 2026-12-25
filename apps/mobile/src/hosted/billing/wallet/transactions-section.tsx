@@ -1,7 +1,7 @@
 import { transactionsSectionClasses as transactions } from "@clawdi/shared/ui";
 import {
 	formatShortDate,
-	transactionComputeDetails,
+	transactionDetails,
 	transactionDocumentAction,
 	transactionKindLabel,
 	transactionPaymentSourceLabel,
@@ -48,7 +48,7 @@ export function TransactionRow({ item }: { item: Transaction }) {
 		<WebView recipe={transactions.mobileRow} className="flex-row px-0">
 			<WebView recipe={transactions.mobileCopy} className="flex-1">
 				<WebText recipe={transactions.label}>{transactionKindLabel(item.kind)}</WebText>
-				{transactionComputeDetails(item).map((detail) => (
+				{transactionDetails(item).map((detail) => (
 					<WebText key={detail} recipe={transactions.reference}>
 						{detail}
 					</WebText>

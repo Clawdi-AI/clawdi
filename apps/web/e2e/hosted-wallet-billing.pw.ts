@@ -134,6 +134,61 @@ test("wallet transactions label in-app purchases and refunds at desktop and phon
 	expect(errors, `wallet transactions: ${errors.join(" | ")}`).toEqual([]);
 });
 
+for (const colorScheme of ["light", "dark"] as const) {
+	for (const width of [375, 1440]) {
+		test(`usage tax names its month and is explained at top-up (${width}px ${colorScheme})`, async ({
+			page,
+		}, testInfo) => {
+			await page.emulateMedia({ colorScheme });
+			await page.setViewportSize({ width, height: 900 });
+			const errors = collectBrowserErrors(page);
+			await stubHostedApi(page, {
+				walletTransactions: [
+					{
+						id: "wallet:usage-tax",
+						kind: "usage_tax",
+						occurred_at: "2027-02-02T06:00:00Z",
+						amount: "0.66",
+						currency: "usd",
+						direction: "debit",
+						status: "applied",
+						funding: "wallet",
+						context: {
+							period_start: "2027-01-01T00:00:00Z",
+							period_end: "2027-02-01T00:00:00Z",
+						},
+					},
+				],
+			});
+			const settings = await gotoHostedSettingsDialog(page, "billing-wallet");
+			const transactions = settings.locator("section#transactions");
+			const row = transactions
+				.getByRole(width === 1440 ? "row" : "listitem")
+				.filter({ hasText: "Sales tax on AI usage" });
+			await expect(row).toContainText("January 2027");
+			await expect(row).toContainText("−$0.66");
+			await expectNoHorizontalOverflow(transactions, "wallet transactions");
+			await row.scrollIntoViewIfNeeded();
+			await testInfo.attach("wallet-usage-tax", {
+				body: await page.screenshot(),
+				contentType: "image/png",
+			});
+
+			await settings.getByRole("button", { name: "Top up", exact: true }).click();
+			const topUp = page.getByRole("dialog", { name: "Top up wallet" });
+			await expect(topUp).toContainText(
+				"AI usage prices exclude applicable tax, which is taken from your wallet monthly.",
+			);
+			await expectNoHorizontalOverflow(topUp, "top-up dialog");
+			await testInfo.attach("top-up", {
+				body: await page.screenshot(),
+				contentType: "image/png",
+			});
+			expect(errors).toEqual([]);
+		});
+	}
+}
+
 test("x402 stays gated, then binds and recovers an unverifiable browser-wallet payment", async ({
 	page,
 }) => {

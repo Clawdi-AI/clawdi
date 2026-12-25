@@ -5,7 +5,7 @@ import type { DeployComponents } from "../api";
 type WalletTransaction = DeployComponents["schemas"]["V2WalletTransactionItemResponse"];
 
 import {
-	transactionComputeDetails,
+	transactionDetails,
 	transactionKindLabel,
 	transactionPaymentSourceLabel,
 	transactionSignedAmount,
@@ -65,18 +65,37 @@ describe("transaction presentation", () => {
 			agent_name: "Research",
 			deployment_id: "hdep_test",
 		};
-		expect(transactionComputeDetails(transaction({ kind: "compute_charge", context }))).toEqual([
+		expect(transactionDetails(transaction({ kind: "compute_charge", context }))).toEqual([
 			"Performance · Research",
 			PERIOD,
 		]);
 		expect(
-			transactionComputeDetails(
+			transactionDetails(
 				transaction({ kind: "compute_credit", context: { ...context, deployment_id: null } }),
 			),
 		).toEqual(["Performance · Deleted agent", PERIOD]);
-		expect(transactionComputeDetails(transaction({ kind: "compute_charge" }))).toEqual([
+		expect(transactionDetails(transaction({ kind: "compute_charge" }))).toEqual([
 			"Plan · Deleted agent",
 			"—",
 		]);
+	});
+
+	test("shows the taxed UTC month in every viewer timezone", () => {
+		const tax = transaction({
+			kind: "usage_tax",
+			direction: "debit",
+			context: { period_start: "2027-01-01T00:00:00Z", period_end: "2027-02-01T00:00:00Z" },
+		});
+		const timezone = process.env.TZ;
+		try {
+			for (const zone of ["Pacific/Honolulu", "UTC", "Pacific/Auckland"]) {
+				process.env.TZ = zone;
+				expect(transactionKindLabel(tax.kind)).toBe("Sales tax on AI usage");
+				expect(transactionDetails(tax)).toEqual(["January 2027"]);
+			}
+		} finally {
+			if (timezone === undefined) delete process.env.TZ;
+			else process.env.TZ = timezone;
+		}
 	});
 });

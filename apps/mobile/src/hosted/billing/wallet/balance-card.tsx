@@ -1,5 +1,11 @@
 import { balanceCardClasses as balance } from "@clawdi/shared/ui";
-import { billingCopy, formatUsdExact, isLowBalance, lowBalanceWarning } from "@clawdi/shared/view";
+import {
+	AI_USAGE_EXCLUDES_TAX_COPY,
+	billingCopy,
+	formatUsdExact,
+	isLowBalance,
+	lowBalanceWarning,
+} from "@clawdi/shared/view";
 import Coins from "lucide-react-native/icons/coins";
 import CreditCard from "lucide-react-native/icons/credit-card";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
@@ -48,9 +54,9 @@ export function BalanceCard({
 						{formatUsdExact(wallet.balance_usd)}
 					</WebText>
 					<WebText recipe={balance.meta}>
-						{t(
-							surfaces.cardBilling ? "billingParity.walletExplanation" : "store.walletExplanation",
-						)}
+						{surfaces.cardBilling
+							? `${t("billingParity.walletExplanation")} ${AI_USAGE_EXCLUDES_TAX_COPY}`
+							: t("store.walletExplanation")}
 					</WebText>
 					{low ? (
 						<WebView recipe={balance.warning} className="flex-row">

@@ -1,6 +1,6 @@
 "use client";
 
-import { walletTopupCopy } from "@clawdi/shared/view";
+import { AI_USAGE_EXCLUDES_TAX_COPY, walletTopupCopy } from "@clawdi/shared/view";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -238,7 +238,8 @@ export function TopUpDialog({
 				<DialogHeader>
 					<DialogTitle>Top up wallet</DialogTitle>
 					<DialogDescription>
-						Add a whole-dollar amount from {TOPUP_AMOUNT_RANGE_LABEL} to your wallet.
+						Add a whole-dollar amount from {TOPUP_AMOUNT_RANGE_LABEL} to your wallet.{" "}
+						{AI_USAGE_EXCLUDES_TAX_COPY}
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-4">
