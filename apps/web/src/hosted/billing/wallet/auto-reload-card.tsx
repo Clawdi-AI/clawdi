@@ -31,6 +31,7 @@ import { AutoReloadActionConfirm } from "@/hosted/billing/wallet/auto-reload-act
 import {
 	type AutoReloadDraft,
 	type AutoReloadSaveError,
+	autoReloadConsentCoversTax,
 	autoReloadDraftFromWallet,
 	autoReloadDraftIsDirty,
 	autoReloadFormState,
@@ -89,11 +90,14 @@ export function AutoReloadCard({
 
 	const form = autoReloadFormState(draft);
 	const dirty = autoReloadDraftIsDirty(draft, baseline);
-	const setupRequest = autoReloadSetupRequest(draft, wallet.auto_reload_required_consent_version);
+	const setupRequest = autoReloadSetupRequest(draft, wallet.auto_reload_adds_tax);
 	const setupRequired = autoReloadNeedsSetup(
 		draft,
 		baseline,
 		wallet.auto_reload_has_payment_method,
+	);
+	const taxApplies = autoReloadConsentCoversTax(
+		setupRequired ? setupRequest?.consent_version : wallet.auto_reload_consent_version,
 	);
 	const status = autoReloadStatusSummary(wallet);
 	useSettingsEditState({ dirty, busy });
@@ -111,7 +115,7 @@ export function AutoReloadCard({
 		wallet.auto_reload_enabled,
 		wallet.auto_reload_has_payment_method,
 		wallet.auto_reload_card,
-		wallet.auto_reload_required_consent_version,
+		wallet.auto_reload_adds_tax,
 		wallet.auto_reload_amount_policy,
 		wallet.auto_reload_threshold_usd,
 		wallet.auto_reload_amount_cents,
@@ -384,7 +388,8 @@ export function AutoReloadCard({
 															: "text-xs text-muted-foreground"
 													}
 												>
-													{AUTORELOAD_AMOUNT_RANGE_LABEL}.
+													{AUTORELOAD_AMOUNT_RANGE_LABEL}
+													{taxApplies ? ", plus applicable tax" : ""}.
 												</p>
 											</div>
 										</div>

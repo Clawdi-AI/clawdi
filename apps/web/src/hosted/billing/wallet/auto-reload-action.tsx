@@ -1,5 +1,6 @@
 "use client";
 
+import { quoteTaxCopy } from "@clawdi/shared/view";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CreditCard, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -7,6 +8,7 @@ import { toast } from "sonner";
 import { useSettingsEditState } from "@/components/settings-edit-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { CheckoutTotals } from "@/hosted/billing/components/stripe-checkout-dialog";
 import { formatCents } from "@/hosted/billing/format";
 import { billingKeys } from "@/hosted/billing/query-keys";
 import { useSensitiveWalletSnapshot } from "@/hosted/billing/sensitive-actions";
@@ -78,7 +80,11 @@ export function AutoReloadActionConfirm({
 	const declined = action.error_code != null;
 	const variant = declined ? "destructive" : "default";
 	const title = declined ? "Last auto-reload was declined" : "Confirm your last auto-reload";
-	const charge = formatCents(wallet.auto_reload_amount_cents);
+	const { amount_cents: amountCents, tax_cents: taxCents } = action;
+	// An older API does not say what the pending payment charges.
+	const attempt = amountCents != null && taxCents != null ? { amountCents, taxCents } : null;
+	const amount = formatCents(attempt?.amountCents ?? wallet.auto_reload_amount_cents);
+	const charge = attempt ? formatCents(attempt.amountCents + attempt.taxCents) : amount;
 
 	function onComplete(status: PaymentOutcome) {
 		// The wallet snapshot resolves `auto_reload_action` once the PaymentIntent
@@ -163,17 +169,26 @@ export function AutoReloadActionConfirm({
 			<AlertDescription className="flex flex-col items-start gap-3">
 				<span>
 					{declined
-						? `Your saved card was declined. Retry the ${charge} top-up before the remaining balance runs out.`
-						: `Your bank asked to confirm this ${charge} top-up. Complete it before the remaining balance runs out.`}
+						? `Your saved card was declined. Retry the ${amount} top-up before the remaining balance runs out.`
+						: `Your bank asked to confirm this ${amount} top-up. Complete it before the remaining balance runs out.`}
 				</span>
 				{confirming && clientSecret ? (
-					<div className="w-full">
+					<div className="flex w-full flex-col gap-3">
+						{attempt ? (
+							<CheckoutTotals
+								rows={[
+									{ label: "Amount", amount },
+									{ label: quoteTaxCopy.tax, amount: formatCents(attempt.taxCents) },
+									{ label: "Total", amount: charge, emphasis: true },
+								]}
+							/>
+						) : null}
 						<StripePaymentForm
 							clientSecret={clientSecret}
 							returnUrl={buildWalletAutoReloadReturnUrl}
 							onComplete={onComplete}
 							onCancel={cancelConfirmation}
-							summary={`Auto-reload charge: ${charge}`}
+							summary={attempt ? undefined : `Auto-reload charge: ${charge}`}
 							submitLabel={`${declined ? "Retry" : "Confirm"} ${charge} payment`}
 							onSubmittingChange={setPaymentSubmitting}
 						/>

@@ -3368,6 +3368,10 @@ export interface components {
             client_secret: string;
             /** Error Code */
             error_code?: string | null;
+            /** Amount Cents */
+            amount_cents?: number | null;
+            /** Tax Cents */
+            tax_cents?: number | null;
         };
         /** V2WalletAutoReloadCardSummary */
         V2WalletAutoReloadCardSummary: {
@@ -3400,11 +3404,7 @@ export interface components {
         };
         /** V2WalletAutoReloadSetupRequest */
         V2WalletAutoReloadSetupRequest: {
-            /**
-             * Consent Version
-             * @constant
-             */
-            consent_version: "wallet_auto_reload_off_session_v2";
+            consent_version: components["schemas"]["WalletAutoReloadConsentVersion"];
             /** Auto Reload Threshold Usd */
             auto_reload_threshold_usd: number | string;
             /** Auto Reload Amount Cents */
@@ -3433,11 +3433,7 @@ export interface components {
              * @constant
              */
             currency: "usd";
-            /**
-             * Consent Version
-             * @constant
-             */
-            consent_version: "wallet_auto_reload_off_session_v2";
+            consent_version: components["schemas"]["WalletAutoReloadConsentVersion"];
             /**
              * Amount Policy
              * @constant
@@ -3520,13 +3516,17 @@ export interface components {
              */
             auto_reload_required_consent_version: "wallet_auto_reload_off_session_v2";
             /**
+             * Auto Reload Adds Tax
+             * @description Whether a new authorization should show that applicable tax is added to each reload. A client that shows it sends the v3 consent.
+             */
+            auto_reload_adds_tax?: boolean | null;
+            /**
              * Auto Reload Amount Policy
              * @default wallet_reload_configured_plus_negative_balance_v1
              * @constant
              */
             auto_reload_amount_policy: "wallet_reload_configured_plus_negative_balance_v1";
-            /** Auto Reload Consent Version */
-            auto_reload_consent_version?: "wallet_auto_reload_off_session_v2" | null;
+            auto_reload_consent_version?: components["schemas"]["WalletAutoReloadConsentVersion"] | null;
             /** Auto Reload Consented At */
             auto_reload_consented_at?: string | null;
             /** Auto Reload Threshold Usd */
@@ -3572,6 +3572,11 @@ export interface components {
             amount_cents: number;
             /** Locale */
             locale?: string | null;
+            /**
+             * Shows Tax
+             * @description Whether the client shows the live Checkout tax and total before payment. Without it the top-up is made without tax.
+             */
+            shows_tax?: boolean | null;
         };
         /** V2WalletTopupResponse */
         V2WalletTopupResponse: {
@@ -3810,6 +3815,8 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** @enum {string} */
+        WalletAutoReloadConsentVersion: "wallet_auto_reload_off_session_v2" | "wallet_auto_reload_off_session_v3";
     };
     responses: never;
     parameters: never;

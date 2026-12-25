@@ -18,6 +18,15 @@ import {
 	AUTORELOAD_THRESHOLD_MIN_USD,
 } from "@/hosted/billing/wallet/wallet-constants";
 
+type AutoReloadConsentVersion = WalletAutoReloadSetupRequest["consent_version"];
+
+/** Whether these terms add tax. The setup dialog renders its terms from this. */
+export function autoReloadConsentCoversTax(
+	version: AutoReloadConsentVersion | null | undefined,
+): boolean {
+	return version === "wallet_auto_reload_off_session_v3";
+}
+
 export interface AutoReloadDraft {
 	enabled: boolean;
 	amount: string;
@@ -181,13 +190,15 @@ export function autoReloadRequest(draft: AutoReloadDraft): WalletAutoReloadReque
 
 export function autoReloadSetupRequest(
 	draft: AutoReloadDraft,
-	consentVersion: WalletState["auto_reload_required_consent_version"],
+	addsTax: WalletState["auto_reload_adds_tax"],
 ): WalletAutoReloadSetupRequest | null {
 	const state = autoReloadFormState(draft);
 	const threshold = usdCentsToDecimal(state.thresholdCents);
 	if (!draft.enabled || !state.formValid || threshold === null) return null;
 	return {
-		consent_version: consentVersion,
+		consent_version: addsTax
+			? "wallet_auto_reload_off_session_v3"
+			: "wallet_auto_reload_off_session_v2",
 		auto_reload_threshold_usd: threshold,
 		auto_reload_amount_cents: state.amountCents,
 		auto_reload_monthly_cap_cents: state.capCents,
