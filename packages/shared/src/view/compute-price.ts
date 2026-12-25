@@ -1,6 +1,8 @@
 import type { DeployComponents } from "../api";
 
 type BillingOffer = DeployComponents["schemas"]["V2BillingOfferResponse"];
+type ComputePlanChangeQuoteResponse =
+	DeployComponents["schemas"]["V2ComputePlanChangeQuoteResponse"];
 
 import {
 	billingTermLabel,
@@ -17,9 +19,36 @@ export type ComputePricePresentation = {
 
 export type DeployAmountPresentation = {
 	amount: string;
+	/** Only when the amount includes calculated tax. */
+	tax?: string;
 	caption: string | null;
 	detail: string | null;
 };
+
+/** Listed plan prices are pre-tax; tax is added on top where it applies. */
+export const PRICES_EXCLUDE_TAX_COPY = "Prices exclude applicable tax.";
+
+export const quoteTaxCopy = {
+	subtotal: "Subtotal",
+	tax: "Tax",
+	included: (tax: string) => `Includes ${tax} tax`,
+} as const;
+
+export type QuoteTaxSummary = { subtotal: string; tax: string };
+
+/**
+ * The tax a subscription or plan-change quote includes in its charged amount, or null
+ * when there is none to show: hosted sends no `tax_cents` unless tax was calculated.
+ */
+export function quoteTaxSummary(
+	quote: Pick<ComputePlanChangeQuoteResponse, "subtotal_cents" | "tax_cents"> | null | undefined,
+): QuoteTaxSummary | null {
+	const { subtotal_cents: subtotalCents, tax_cents: taxCents } = quote ?? {};
+	if (typeof subtotalCents !== "number" || typeof taxCents !== "number" || taxCents <= 0) {
+		return null;
+	}
+	return { subtotal: formatCents(subtotalCents), tax: formatCents(taxCents) };
+}
 
 export type CardTrialPricePresentation = {
 	label: string;
@@ -128,10 +157,12 @@ export function walletDebitEquationLabel(summary: WalletDebitSummary): string {
 export function walletDeployAmountPresentation({
 	billingTermMonths,
 	state,
+	tax = null,
 	walletDebit,
 }: {
 	billingTermMonths: number;
 	state: "loading" | "error" | "ready";
+	tax?: QuoteTaxSummary | null;
 	walletDebit: WalletDebitSummary | null;
 }): DeployAmountPresentation {
 	if (state === "error") {
@@ -144,6 +175,7 @@ export function walletDeployAmountPresentation({
 	const shortfallUsd = walletDebitShortfallUsd(walletDebit);
 	return {
 		amount: `Debit today: ${formatUsdExact(walletDebit.debitAmountUsd)}`,
+		...(tax ? { tax: quoteTaxCopy.included(tax.tax) } : {}),
 		caption: `From wallet · renews ${billingTermMonths === 12 ? "yearly" : "monthly"}`,
 		detail:
 			shortfallUsd === null

@@ -42,9 +42,11 @@ import {
 	modelDisplayName,
 	modelOptionsForProvider,
 	nextBillingCursor,
+	PRICES_EXCLUDE_TAX_COPY,
 	planOffers,
 	providerAvailabilityIssue,
 	providerDisplayLabel,
+	quoteTaxSummary,
 	resolveDeployChannel,
 	resolvedLocale,
 	resolvedTimezone,
@@ -92,6 +94,7 @@ import { Text as AppText } from "@/components/ui/text";
 import { AppScrollView, AppView } from "@/components/ui/view";
 import { WebIcon, WebText, WebView, webView } from "@/components/ui/web-layout";
 import { formatDate } from "@/hooks/cloud-inventory";
+import { QuoteTaxRows } from "@/hosted/billing/components/quote-tax-rows";
 import { WalletDebitEquation } from "@/hosted/billing/components/wallet-debit-equation";
 import {
 	admitWithStoreSlotRefresh,
@@ -1489,6 +1492,7 @@ function CreationForm({ channel }: { channel: HostedDeployPluginBundle | null })
 												/>
 											))}
 										</WebView>
+										<WebText recipe={styles.taxNote}>{PRICES_EXCLUDE_TAX_COPY}</WebText>
 										<WebView recipe={styles.paymentMethods}>
 											<WebText recipe={styles.fieldTitle}>{deployFormCopy.paymentMethod}</WebText>
 											<WebView recipe={ENTITY_CHOICE_GRID_CLASS}>
@@ -1512,7 +1516,10 @@ function CreationForm({ channel }: { channel: HostedDeployPluginBundle | null })
 										{walletQuoting && quote.isError ? (
 											<ApiErrorPanel error={quote.error} onRetry={() => void quote.refetch()} />
 										) : walletDebit ? (
-											<WalletDebitEquation debit={walletDebit} />
+											<>
+												<WalletDebitEquation debit={walletDebit} />
+												<QuoteTaxRows tax={quoteTaxSummary(shownWalletQuote)} />
+											</>
 										) : null}
 									</WebView>
 								) : null}

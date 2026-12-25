@@ -139,19 +139,30 @@ export function canonicalWalletQuote(
 	const debit = quoteDecimal(value.debit_amount_usd);
 	const before = quoteDecimal(value.balance_before_usd);
 	const after = quoteDecimal(value.balance_after_usd);
-	if (!debit || !before || !after) return null;
+	const subtotal = optionalQuoteCents(value.subtotal_cents);
+	const tax = optionalQuoteCents(value.tax_cents);
+	if (!debit || !before || !after || subtotal === undefined || tax === undefined) return null;
 	return {
 		plan_slug: planSlug,
 		billing_term_months: value.billing_term_months,
 		funding_source: "wallet",
 		currency: value.currency,
 		term_price_cents: value.term_price_cents,
+		// Left out unless sent: hosted without tax support rejects unknown quote fields.
+		...(subtotal !== null ? { subtotal_cents: subtotal } : {}),
+		...(tax !== null ? { tax_cents: tax } : {}),
 		preview_invoice_id: value.preview_invoice_id ?? null,
 		expires_at: value.expires_at,
 		debit_amount_usd: debit,
 		balance_before_usd: before,
 		balance_after_usd: after,
 	};
+}
+
+/** An optional quote amount: null when absent, undefined when malformed. */
+function optionalQuoteCents(value: unknown): number | null | undefined {
+	if (value === undefined || value === null) return null;
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
 function isStoreFunding(value: unknown): value is StoreFunding {

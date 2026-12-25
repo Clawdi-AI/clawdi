@@ -1160,6 +1160,47 @@ describe("deploy orchestration", () => {
 		expect(client.created?.idempotencyKey).toBe(result.request_id);
 	});
 
+	test("shows quoted tax before confirmation and echoes the taxed quote", async () => {
+		for (const [taxFields, summary] of [
+			[
+				{ subtotal_cents: 26_667, tax_cents: 2_333 },
+				"Wallet: debit $290.00 ($266.67 + $23.33 tax) · balance after $10.00",
+			],
+			[{ subtotal_cents: 29_000, tax_cents: 0 }, "Wallet: debit $290.00 · balance after $10.00"],
+			[{}, "Wallet: debit $290.00 · balance after $10.00"],
+		] as const) {
+			const client = new FakeDeployGateway();
+			const baseQuote = client.quoteFactory;
+			client.quoteFactory = (body) => ({ ...baseQuote(body), ...taxFields });
+			const notes: string[] = [];
+			await runDeployFlow(
+				parseDeployCommandOptions({
+					runtime: "hermes",
+					provider: "managed",
+					model: "gpt-test",
+					compute: "performance",
+					term: "12",
+					payment: "wallet",
+					name: "Hermes",
+					language: "default",
+					timezone: "Etc/UTC",
+					yes: true,
+				}),
+				{
+					client,
+					interactive: true,
+					now: () => Date.parse("2026-07-28T00:00:00Z"),
+					prompts: { ...noUnexpectedPrompts, note: (message) => notes.push(message) },
+					sleep: async () => undefined,
+				},
+			);
+			expect(notes.join("\n").split("\n")).toContain(summary);
+			const body = client.quoted;
+			if (!body) throw new Error("Missing wallet quote request");
+			expect(client.checkoutCalls[0]?.body.quote).toEqual(client.quoteFactory(body));
+		}
+	});
+
 	test("opens HTTPS card checkout interactively and returns payment_required immediately", async () => {
 		const client = new FakeDeployGateway();
 		const opened: string[] = [];

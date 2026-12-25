@@ -33,6 +33,7 @@ import {
 	planChangeNeedsOffer,
 	planChangeNeedsWalletBalance,
 	planChangeTargetFingerprint,
+	quoteTaxSummary,
 	selectPlanChangeFundingSource,
 	selectPlanChangeOffer,
 	shouldResetUnacceptedPlanChangeQuote,
@@ -59,6 +60,7 @@ import { SheetPage } from "@/components/ui/sheet-page";
 import { Text } from "@/components/ui/text";
 import { AppView } from "@/components/ui/view";
 import { useAgentDeployment, useComputePlanModel } from "@/hosted/agents/compute-plan-model";
+import { QuoteTaxRows } from "@/hosted/billing/components/quote-tax-rows";
 import { WalletDebitEquation } from "@/hosted/billing/components/wallet-debit-equation";
 import { useWallet } from "@/hosted/billing/hooks";
 import {
@@ -682,6 +684,9 @@ function PlanChangeSheet({
 									balanceAfterUsd: walletBalanceAfter,
 								}}
 							/>
+						) : null}
+						{quote.change_kind === "immediate_upgrade" ? (
+							<QuoteTaxRows tax={quoteTaxSummary(quote)} />
 						) : null}
 						{quote.change_kind === "scheduled_downgrade" ? (
 							<Alert icon={CalendarClock} title={copy.noChargeTodayTitle}>

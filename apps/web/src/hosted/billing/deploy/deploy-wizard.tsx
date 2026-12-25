@@ -8,6 +8,8 @@ import {
 	deployComputeResourceLabels,
 	deployConfigurationSummary,
 	deployFormCopy,
+	PRICES_EXCLUDE_TAX_COPY,
+	quoteTaxSummary,
 	resolveDeployChannel,
 } from "@clawdi/shared/view";
 import { useQueryClient } from "@tanstack/react-query";
@@ -1088,6 +1090,7 @@ export function DeployWizard() {
 						? walletDeployAmountPresentation({
 								billingTermMonths: paidSelection.billingTermMonths,
 								state: walletQuoteState,
+								tax: quoteTaxSummary(lastSuccessfulSubscriptionQuote?.serverQuote),
 								walletDebit,
 							})
 						: cardlessTrial && selectedCardTrial
@@ -1436,6 +1439,9 @@ export function DeployWizard() {
 										className={deployWizardClasses.computeChoice}
 									/>
 								</div>
+								{basicPricePresentation || perfPricePresentation ? (
+									<p className={deployWizardClasses.taxNote}>{PRICES_EXCLUDE_TAX_COPY}</p>
+								) : null}
 								{paidSelection ? (
 									<div className={deployWizardClasses.paymentMethods}>
 										<div className={deployWizardClasses.fieldTitle}>
@@ -1632,6 +1638,9 @@ export function DeployWizard() {
 											</Button>
 										) : null}
 									</div>
+									{deployAmount.tax ? (
+										<span className={deployWizardClasses.amountCaption}>{deployAmount.tax}</span>
+									) : null}
 									{deployAmount.caption ? (
 										<span className={deployWizardClasses.amountCaption}>
 											{deployAmount.caption}

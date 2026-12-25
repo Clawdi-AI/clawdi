@@ -697,6 +697,30 @@ describe("new Wallet subscription creation", () => {
 			expect(parseCreationAttempt(JSON.stringify(invalid))).toBeNull();
 	});
 
+	test("journaled quotes repeat hosted's tax fields and omit absent ones", () => {
+		// Hosted without tax support rejects unknown quote fields, so none may be invented.
+		for (const absent of [serverQuote, { ...serverQuote, subtotal_cents: null, tax_cents: null }]) {
+			const quote = canonicalWalletQuote(absent, "compute_basic");
+			expect(quote).toEqual(walletQuote);
+			expect(Object.keys(quote ?? {})).not.toContain("tax_cents");
+		}
+		for (const [subtotal_cents, tax_cents] of [
+			[920, 80],
+			[1_000, 0],
+		] as const) {
+			const quote = canonicalWalletQuote(
+				{ ...serverQuote, subtotal_cents, tax_cents },
+				"compute_basic",
+			);
+			expect(quote).toMatchObject({ term_price_cents: 1_000, subtotal_cents, tax_cents });
+			if (!quote) throw new Error("Invalid taxed quote");
+			const taxed = { ...attempt, walletQuote: quote };
+			expect(parseCreationAttempt(JSON.stringify(taxed))).toEqual(taxed);
+		}
+		for (const tax_cents of [-1, 0.5, "80"])
+			expect(canonicalWalletQuote({ ...serverQuote, tax_cents }, "compute_basic")).toBeNull();
+	});
+
 	test("crash after the uncertain marker replays the identical checkout after restart", async () => {
 		const { store, journal } = memoryJournal();
 		// Journal before POST, then mark uncertainty before any send.

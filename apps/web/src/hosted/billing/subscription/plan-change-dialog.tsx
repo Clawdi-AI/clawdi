@@ -6,6 +6,7 @@ import {
 	type PlanChangeManagementMode,
 	planChangeDialogStep,
 	planChangeManagementModes,
+	quoteTaxSummary,
 } from "@clawdi/shared/view";
 import { CalendarClock, CreditCard, RefreshCw, TriangleAlert, WalletCards } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -31,6 +32,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDialogExitLifecycle } from "@/components/ui/use-dialog-exit-lifecycle";
+import { QuoteTaxRows } from "@/hosted/billing/components/quote-tax-rows";
 import { TermSwitcher } from "@/hosted/billing/components/term-switcher";
 import { WalletDebitEquation } from "@/hosted/billing/components/wallet-debit-equation";
 import type {
@@ -451,6 +453,9 @@ export function PlanChangeDialog({
 								debitAmountUsd={displayedQuote.amount_usd}
 								balanceAfterUsd={walletBalanceAfter}
 							/>
+						) : null}
+						{displayedQuote.change_kind === "immediate_upgrade" ? (
+							<QuoteTaxRows tax={quoteTaxSummary(displayedQuote)} />
 						) : null}
 						{displayedQuote.change_kind === "scheduled_downgrade" ? (
 							<Alert>

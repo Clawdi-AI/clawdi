@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { quoteTaxSummary } from "@clawdi/shared/view";
 import type { BillingOffer } from "@/hosted/billing/contracts";
 import {
 	cardDeployAmountPresentation,
@@ -118,5 +119,30 @@ describe("CTA-adjacent amount presentation", () => {
 			caption: "From wallet · renews monthly",
 			detail: "Available $12.50 · short $7.50",
 		});
+	});
+
+	test("shows quote tax only when hosted calculated some", () => {
+		const walletDebit = {
+			balanceBeforeUsd: "100.00",
+			debitAmountUsd: "21.75",
+			balanceAfterUsd: "78.25",
+		};
+		const tax = quoteTaxSummary({ subtotal_cents: 2_000, tax_cents: 175 });
+		expect(tax).toEqual({ subtotal: "$20.00", tax: "$1.75" });
+		expect(
+			walletDeployAmountPresentation({ billingTermMonths: 1, state: "ready", tax, walletDebit }),
+		).toEqual({
+			amount: "Debit today: $21.75",
+			tax: "Includes $1.75 tax",
+			caption: "From wallet · renews monthly",
+			detail: null,
+		});
+		for (const quote of [
+			{ subtotal_cents: 2_000, tax_cents: 0 },
+			{ subtotal_cents: null, tax_cents: null },
+			{},
+			null,
+		])
+			expect(quoteTaxSummary(quote)).toBeNull();
 	});
 });
