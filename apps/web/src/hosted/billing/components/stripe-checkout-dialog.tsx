@@ -1,6 +1,7 @@
 "use client";
 
 import {
+	BillingAddressElement,
 	CheckoutElementsProvider,
 	ExpressCheckoutElement,
 	PaymentElement,
@@ -32,6 +33,8 @@ import { useStripeAppearance } from "@/hosted/billing/stripe-appearance";
 import type { CheckoutSessionClientSecret } from "@/hosted/billing/stripe-client-secret";
 import { env } from "@/lib/env";
 import {
+	type CheckoutTotalsRow,
+	checkoutTotalsRows,
 	completedCheckoutPaymentStatus,
 	type StripeCheckoutPaymentStatus,
 } from "./stripe-checkout.logic";
@@ -94,6 +97,26 @@ function CheckoutSummaryPanel({ summary }: { summary: StripeCheckoutSummary | nu
 	);
 }
 
+function CheckoutTotals({ rows }: { rows: CheckoutTotalsRow[] }) {
+	return (
+		<dl
+			data-hosted="true"
+			data-testid="checkout-totals"
+			className="flex flex-col gap-1 text-sm"
+			aria-live="polite"
+		>
+			{rows.map((row) => (
+				<div key={row.label} className="flex items-center justify-between gap-4">
+					<dt className={row.emphasis ? "font-medium" : "text-muted-foreground"}>{row.label}</dt>
+					<dd className={row.emphasis ? "font-medium tabular-nums" : "tabular-nums"}>
+						{row.amount}
+					</dd>
+				</div>
+			))}
+		</dl>
+	);
+}
+
 function CheckoutElementForm({
 	cardlessTrial,
 	submitLabel,
@@ -113,6 +136,7 @@ function CheckoutElementForm({
 	const [submitting, setSubmitting] = useState(false);
 	const [takingLong, setTakingLong] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [collectsTaxAddress, setCollectsTaxAddress] = useState(false);
 	const submittingRef = useRef(false);
 	const settledRef = useRef(false);
 	const loadErrorMessage = checkoutState.type === "error" ? checkoutState.error.message : null;
@@ -151,6 +175,19 @@ function CheckoutElementForm({
 		if (checkout) settleOnce(checkout.status);
 	}, [checkout, settleOnce]);
 
+	// A $0 subscription can still require a payment method for future charges.
+	const collectsPaymentDetails =
+		checkout !== null &&
+		(checkout.total.total.minorUnitsAmount !== 0 ||
+			(checkout.recurring !== null && !cardlessTrial));
+	// The Payment Element collects the address tax needs. Without it, ask for the address
+	// here, and keep the form mounted once Stripe has what it needs.
+	const missingTaxAddress = checkout !== null && checkout.tax.status !== "ready";
+	const needsAddressForm = missingTaxAddress && !collectsPaymentDetails;
+	useEffect(() => {
+		if (needsAddressForm) setCollectsTaxAddress(true);
+	}, [needsAddressForm]);
+
 	if (checkoutState.type === "loading") {
 		return (
 			<div
@@ -173,16 +210,14 @@ function CheckoutElementForm({
 	}
 
 	const { checkout: readyCheckout } = checkoutState;
-	// A $0 subscription can still require a payment method for future charges.
-	const collectsPaymentDetails =
-		readyCheckout.total.total.minorUnitsAmount !== 0 ||
-		(readyCheckout.recurring !== null && !cardlessTrial);
+	// Stripe clears `canConfirm` while an address change is recalculating the total. Wallet
+	// buttons confirm with their own address and show the total in the wallet's sheet.
+	const canConfirm = readyCheckout.canConfirm && !missingTaxAddress;
 
 	async function confirmCheckout(
 		expressCheckoutConfirmEvent?: StripeExpressCheckoutElementConfirmEvent,
 	) {
-		if (submittingRef.current || (!expressCheckoutConfirmEvent && !readyCheckout.canConfirm))
-			return;
+		if (submittingRef.current || (!expressCheckoutConfirmEvent && !canConfirm)) return;
 		submittingRef.current = true;
 		setSubmitting(true);
 		onSubmittingChange(true);
@@ -234,6 +269,14 @@ function CheckoutElementForm({
 						}}
 					/>
 				</>
+			) : needsAddressForm || collectsTaxAddress ? (
+				<BillingAddressElement />
+			) : null}
+			{readyCheckout.recurring ? <CheckoutTotals rows={checkoutTotalsRows(readyCheckout)} /> : null}
+			{missingTaxAddress ? (
+				<p className="text-xs text-muted-foreground" role="status">
+					Enter your billing address to calculate tax.
+				</p>
 			) : null}
 			{error ? (
 				<Alert data-hosted="true" variant="destructive">
@@ -251,7 +294,7 @@ function CheckoutElementForm({
 				<Button
 					type="button"
 					onClick={() => void confirmCheckout()}
-					disabled={submitting || !readyCheckout.canConfirm}
+					disabled={submitting || !canConfirm}
 				>
 					{submitting ? (
 						<>

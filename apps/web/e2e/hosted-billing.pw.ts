@@ -25,10 +25,12 @@ import {
 	railHostedCloudAgent,
 	railHostedDeployment,
 	railHostedEnvironmentId,
+	stubCheckoutTotals,
 	stubCompletedStripeCheckout,
 	stubHostedApi,
 	stubWalletStripeSetup,
 	terminalFallbackDeployment,
+	updateStripeCheckout,
 	walletState,
 } from "./support/hosted-api-stub";
 
@@ -460,7 +462,11 @@ test("Wallet auto-reload authorizes and replaces its dedicated card responsively
 });
 
 test("cardless trial stays cardless during a pending Stripe update", async ({ page }) => {
-	await stubCompletedStripeCheckout(page, true);
+	await stubCompletedStripeCheckout(page, {
+		canConfirm: false,
+		recurring: { dueNext: stubCheckoutTotals(2_000), trial: { trialPeriodDays: 7 } },
+		total: stubCheckoutTotals(0),
+	});
 	await stubHostedApi(page, {
 		deployments: [includedBasicDeployment],
 		plans: [
@@ -495,9 +501,19 @@ test("cardless trial stays cardless during a pending Stripe update", async ({ pa
 	await expect(startTrial).toBeDisabled();
 	await expect(checkout.getByText("Mock secure payment form")).toHaveCount(0);
 
-	await page.evaluate(() => window.dispatchEvent(new Event("stripe-checkout-ready")));
+	await updateStripeCheckout(page, { canConfirm: true });
 	await expect(startTrial).toBeEnabled();
 	await expect(checkout.getByText("Mock secure payment form")).toHaveCount(0);
+
+	// Without a payment form, the address tax needs is asked for on its own.
+	const address = checkout.getByText("Mock billing address form");
+	await expect(address).toHaveCount(0);
+	await updateStripeCheckout(page, { tax: { status: "requires_billing_address" } });
+	await expect(address).toBeVisible();
+	await expect(startTrial).toBeDisabled();
+	await updateStripeCheckout(page, { tax: { status: "ready" } });
+	await expect(startTrial).toBeEnabled();
+	await expect(address).toBeVisible();
 });
 
 for (const entry of ["inline", "return"] as const) {
