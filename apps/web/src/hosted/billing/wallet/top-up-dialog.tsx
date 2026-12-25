@@ -139,6 +139,8 @@ export function TopUpDialog({
 			const result = await topUp.execute({
 				body: {
 					amount_cents: amountCents,
+					// The checkout below shows the live tax and total.
+					shows_tax: true,
 				},
 				idempotencyKey: topupKeyRef.current,
 			});

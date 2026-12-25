@@ -3572,6 +3572,11 @@ export interface components {
             amount_cents: number;
             /** Locale */
             locale?: string | null;
+            /**
+             * Shows Tax
+             * @description Whether the client shows the live Checkout tax and total before payment. Without it the top-up is made without tax.
+             */
+            shows_tax?: boolean | null;
         };
         /** V2WalletTopupResponse */
         V2WalletTopupResponse: {

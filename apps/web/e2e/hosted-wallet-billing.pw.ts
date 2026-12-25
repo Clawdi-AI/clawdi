@@ -99,6 +99,7 @@ test("wallet top-up completion refreshes an automatically paid open invoice", as
 	await expect(settingsDialog.getByRole("heading", { name: "Wallet", level: 2 })).toBeVisible();
 	expect(JSON.parse(topUpRequests[0] ?? "{}")).toEqual({
 		amount_cents: 2_500,
+		shows_tax: true,
 	});
 	expect(errors, `wallet open-invoice top-up: ${errors.join(" | ")}`).toEqual([]);
 });
