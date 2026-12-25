@@ -941,20 +941,53 @@ export async function fulfillJson(route: Route, body: unknown, status = 200) {
 	await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
 
-export async function stubCompletedStripeCheckout(page: Page, cardlessTrial = false) {
-	await page.addInitScript((cardlessTrial) => {
+const stubAmount = (cents: number) => ({
+	amount: `$${(cents / 100).toFixed(2)}`,
+	minorUnitsAmount: cents,
+});
+
+export function stubCheckoutTotals(subtotalCents: number, taxCents = 0) {
+	return {
+		subtotal: stubAmount(subtotalCents),
+		taxExclusive: stubAmount(taxCents),
+		total: stubAmount(subtotalCents + taxCents),
+	};
+}
+
+/** The parts of a Stripe Checkout Session that the payment dialog reads. */
+export type StubCheckoutSession = {
+	canConfirm: boolean;
+	recurring: {
+		dueNext: ReturnType<typeof stubCheckoutTotals>;
+		trial: { trialPeriodDays: number } | null;
+	} | null;
+	tax: { status: "ready" | "requires_billing_address" };
+	total: ReturnType<typeof stubCheckoutTotals>;
+};
+
+/** Pushes a Stripe session update, as an address or payment field change does. */
+export async function updateStripeCheckout(page: Page, update: Partial<StubCheckoutSession>) {
+	await page.evaluate(
+		(detail) => window.dispatchEvent(new CustomEvent("stripe-checkout-change", { detail })),
+		update,
+	);
+}
+
+export async function stubCompletedStripeCheckout(
+	page: Page,
+	overrides: Partial<StubCheckoutSession> = {},
+) {
+	const initialSession: StubCheckoutSession = {
+		canConfirm: true,
+		recurring: null,
+		tax: { status: "ready" },
+		total: stubCheckoutTotals(500),
+		...overrides,
+	};
+	await page.addInitScript((initialSession) => {
 		const mockStripe = Object.assign(
 			() => {
-				const session = {
-					canConfirm: !cardlessTrial,
-					recurring: cardlessTrial ? { trial: { trialPeriodDays: 7 } } : null,
-					status: { type: "open" },
-					total: {
-						total: cardlessTrial
-							? { amount: "$0.00", minorUnitsAmount: 0 }
-							: { amount: "$5.00", minorUnitsAmount: 500 },
-					},
-				};
+				const session = { ...initialSession, status: { type: "open" } };
 				const actions = {
 					getSession: () => session,
 					confirm: async () => ({
@@ -971,16 +1004,12 @@ export async function stubCompletedStripeCheckout(page: Page, cardlessTrial = fa
 					initCheckoutElementsSdk: () => ({
 						loadActions: async () => ({ type: "success", actions }),
 						on: (event: string, listener: (value: typeof session) => void) => {
-							if (cardlessTrial && event === "change") {
-								window.addEventListener(
-									"stripe-checkout-ready",
-									() => {
-										session.canConfirm = true;
-										listener({ ...session });
-									},
-									{ once: true },
-								);
-							}
+							if (event !== "change") return;
+							window.addEventListener("stripe-checkout-change", (update) => {
+								if (!(update instanceof CustomEvent)) return;
+								Object.assign(session, update.detail);
+								listener({ ...session });
+							});
 						},
 						changeAppearance: () => undefined,
 						loadFonts: () => undefined,
@@ -1000,13 +1029,22 @@ export async function stubCompletedStripeCheckout(page: Page, cardlessTrial = fa
 							update: () => undefined,
 							destroy: () => undefined,
 						}),
+						createBillingAddressElement: () => ({
+							mount: (node: HTMLElement) => {
+								node.textContent = "Mock billing address form";
+							},
+							on: () => undefined,
+							off: () => undefined,
+							update: () => undefined,
+							destroy: () => undefined,
+						}),
 					}),
 				};
 			},
 			{ version: "endive" },
 		);
 		Object.defineProperty(window, "Stripe", { configurable: true, value: mockStripe });
-	}, cardlessTrial);
+	}, initialSession);
 }
 
 export async function stubWalletStripeSetup(page: Page) {

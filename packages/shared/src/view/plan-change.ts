@@ -4,6 +4,7 @@ import type {
 } from "../api/plan-change";
 import { subtractDecimals } from "./billing-format";
 import type { PlanChangeTarget } from "./compute-plan-availability";
+import { PRICES_EXCLUDE_TAX_COPY } from "./compute-price";
 import { COMPUTE_BASIC_SLUG, COMPUTE_PERFORMANCE_SLUG } from "./compute-subscriptions";
 
 type ComputePlanSlug = PlanChangeTarget["currentPlanSlug"];
@@ -409,6 +410,6 @@ export const planChangeCopy = {
 	computePlan: "Compute plan",
 	loadingWalletBalance: "Loading wallet balance…",
 	listedPrice: (price: string, billingTermMonths: number) =>
-		`Listed recurring price ${price}${billingTermMonths === 1 ? "/month" : "/year"}`,
+		`Listed recurring price ${price}${billingTermMonths === 1 ? "/month" : "/year"}. ${PRICES_EXCLUDE_TAX_COPY}`,
 	reviewChange: "Review change",
 } as const;

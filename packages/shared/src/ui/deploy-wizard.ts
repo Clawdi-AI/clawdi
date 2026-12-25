@@ -10,6 +10,7 @@ export const deployWizardClasses = {
 	planPriceValue: "whitespace-nowrap text-sm font-semibold text-foreground",
 	planPriceMeta: "text-xs leading-4 font-normal text-muted-foreground",
 	priceSegment: "whitespace-nowrap",
+	taxNote: "text-xs text-muted-foreground",
 	specs: "text-xs",
 	form: "flex flex-col gap-6",
 	providerChoices: "flex flex-col gap-4",

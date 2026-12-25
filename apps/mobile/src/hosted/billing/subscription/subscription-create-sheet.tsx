@@ -22,6 +22,8 @@ import {
 	formatUsdExact,
 	fundingSourcesFor,
 	isWebSelectableSubscription,
+	PRICES_EXCLUDE_TAX_COPY,
+	quoteTaxSummary,
 	resolveSubscriptionSource,
 	reusableSubscriptionChoiceView,
 	type SubscriptionSource,
@@ -54,6 +56,7 @@ import { Text } from "@/components/ui/text";
 import { AppView } from "@/components/ui/view";
 import { WebIcon, WebText, WebView, webView } from "@/components/ui/web-layout";
 import { useAgentDeployment, useComputePlanModel } from "@/hosted/agents/compute-plan-model";
+import { QuoteTaxRows } from "@/hosted/billing/components/quote-tax-rows";
 import { WalletDebitEquation } from "@/hosted/billing/components/wallet-debit-equation";
 import {
 	canonicalWalletQuote,
@@ -597,6 +600,7 @@ function SubscriptionCreateSheet({
 								<Text className="text-xs text-muted-foreground tabular-nums">
 									{selectedPrice.secondary}
 								</Text>
+								<Text className="text-xs text-muted-foreground">{PRICES_EXCLUDE_TAX_COPY}</Text>
 							</AppView>
 						) : attempt ? null : (
 							<Alert variant="destructive" icon={TriangleAlert} title={copy.priceUnavailableTitle}>
@@ -614,7 +618,10 @@ function SubscriptionCreateSheet({
 								title={copy.quoteFailed}
 							/>
 						) : walletDebit ? (
-							<WalletDebitEquation debit={walletDebit} />
+							<>
+								<WalletDebitEquation debit={walletDebit} />
+								<QuoteTaxRows tax={quoteTaxSummary(shownQuote)} />
+							</>
 						) : null}
 						{showTopUp ? (
 							<Alert

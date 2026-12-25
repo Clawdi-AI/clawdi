@@ -33,6 +33,7 @@ import {
 	selectHostedDeployOfferForTerm,
 	validateAndBuildHostedDeployRequest,
 } from "@clawdi/shared/api";
+import { PRICES_EXCLUDE_TAX_COPY, quoteTaxSummary } from "@clawdi/shared/view";
 import chalk from "chalk";
 import { openInBrowser } from "../lib/browser";
 import { ClerkOAuthError } from "../lib/clerk-oauth";
@@ -863,7 +864,14 @@ export async function runDeployFlow(
 		const defaultCompute = computeOptions.some((option) => option.value === computePlanSlug)
 			? computePlanSlug
 			: computeOptions[0]?.value;
-		const selected = await prompts.select("Compute", computeOptions, defaultCompute);
+		const showsPrices =
+			basicSelection.mode === "checkout" ||
+			computeOptions.some((option) => option.value === "compute_performance");
+		const selected = await prompts.select(
+			showsPrices ? `Compute · ${PRICES_EXCLUDE_TAX_COPY}` : "Compute",
+			computeOptions,
+			defaultCompute,
+		);
 		if (!isHostedDeployComputePlan(selected)) throw new Error("Invalid compute selection.");
 		computePlanSlug = selected;
 	}
@@ -1076,6 +1084,7 @@ export async function runDeployFlow(
 		}
 	}
 
+	const walletTax = quoteTaxSummary(walletQuote);
 	const summary = [
 		`Runtime: ${hostedDeployRuntimeLabel(runtime)}`,
 		`AI: ${
@@ -1089,7 +1098,7 @@ export async function runDeployFlow(
 		`Agent: ${agentName.trim()} · ${language || "default language"} · ${timezone.trim() || "default timezone"}`,
 		...(walletQuote && walletDebitUsd && walletBalanceAfterUsd
 			? [
-					`Wallet: debit ${formatUsd(walletDebitUsd)} · balance after ${formatUsd(walletBalanceAfterUsd)}`,
+					`Wallet: debit ${formatUsd(walletDebitUsd)}${walletTax ? ` (${walletTax.subtotal} + ${walletTax.tax} tax)` : ""} · balance after ${formatUsd(walletBalanceAfterUsd)}`,
 					`Quote expires: ${walletQuote.expires_at}`,
 				]
 			: []),

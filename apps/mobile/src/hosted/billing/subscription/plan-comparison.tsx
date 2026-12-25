@@ -4,6 +4,7 @@ import {
 	billingTermLabel,
 	cardTrialPricePresentation,
 	computePlanComparisonView,
+	PRICES_EXCLUDE_TAX_COPY,
 	planCapacityLabel,
 } from "@clawdi/shared/view";
 import Check from "lucide-react-native/icons/check";
@@ -39,11 +40,14 @@ export function PlanComparison({ plans }: { plans: Plan[] }) {
 	return (
 		<SettingsSection
 			title={t("billingParity.plans")}
-			description={t(
+			description={
 				sharedPricingUnavailable
-					? "billingParity.sharedPricingUnavailable"
-					: "billingParity.plansDescription",
-			)}
+					? t("billingParity.sharedPricingUnavailable")
+					: // The store shows and collects its own tax.
+						cardBilling
+						? `${t("billingParity.plansDescription")} ${PRICES_EXCLUDE_TAX_COPY}`
+						: t("billingParity.plansDescription")
+			}
 			actions={
 				common.length > 1 ? (
 					// The actions row sizes to content; the native control needs the full width.

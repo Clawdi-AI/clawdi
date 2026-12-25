@@ -1,6 +1,10 @@
 "use client";
 
-import { subscriptionCreateCopy as copy } from "@clawdi/shared/view";
+import {
+	subscriptionCreateCopy as copy,
+	PRICES_EXCLUDE_TAX_COPY,
+	quoteTaxSummary,
+} from "@clawdi/shared/view";
 import { useQueryClient } from "@tanstack/react-query";
 import { CreditCard, TriangleAlert, WalletCards } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,6 +32,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useBillingClient } from "@/hosted/billing/billing-client";
+import { QuoteTaxRows } from "@/hosted/billing/components/quote-tax-rows";
 import { checkoutRedirectUrl } from "@/hosted/billing/components/stripe-checkout.logic";
 import { TermSwitcher } from "@/hosted/billing/components/term-switcher";
 import { WalletDebitEquation } from "@/hosted/billing/components/wallet-debit-equation";
@@ -480,6 +485,7 @@ export function SubscriptionCreateDialog({
 												<> · {selectedPrice.secondary}</>
 											) : null}
 										</p>
+										<p className="text-xs">{PRICES_EXCLUDE_TAX_COPY}</p>
 									</div>
 								) : (
 									<Alert variant="destructive">
@@ -508,6 +514,7 @@ export function SubscriptionCreateDialog({
 												debitAmountUsd={walletDebit.debitAmountUsd}
 												balanceAfterUsd={walletDebit.balanceAfterUsd}
 											/>
+											<QuoteTaxRows tax={quoteTaxSummary(createQuote.data?.serverQuote)} />
 											{walletInsufficient ? (
 												<Alert variant="destructive">
 													<TriangleAlert aria-hidden />

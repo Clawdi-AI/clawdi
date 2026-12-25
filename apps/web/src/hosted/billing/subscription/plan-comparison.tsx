@@ -5,6 +5,7 @@ import {
 	BILLING_ERROR_TITLES,
 	billingCopy,
 	computePlanComparisonView,
+	PRICES_EXCLUDE_TAX_COPY,
 	planCapacityLabel,
 } from "@clawdi/shared/view";
 import { Check, Cpu, Zap } from "lucide-react";
@@ -129,7 +130,7 @@ export function PlanComparison({
 			description={
 				sharedPricingUnavailable
 					? billingCopy.sharedPricingUnavailable
-					: billingCopy.plansDescription
+					: `${billingCopy.plansDescription} ${PRICES_EXCLUDE_TAX_COPY}`
 			}
 		>
 			<div>
