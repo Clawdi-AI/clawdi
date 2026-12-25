@@ -2285,6 +2285,16 @@ export interface components {
             expires_at: string;
             /** Amount Cents */
             amount_cents: number;
+            /**
+             * Subtotal Cents
+             * @description Amount before tax. Null when tax is not calculated.
+             */
+            subtotal_cents?: number | null;
+            /**
+             * Tax Cents
+             * @description Tax included in amount_cents. Null when tax is not calculated.
+             */
+            tax_cents?: number | null;
             /** Amount Usd */
             amount_usd?: string | null;
             /**
@@ -2523,6 +2533,16 @@ export interface components {
             currency: string;
             /** Term Price Cents */
             term_price_cents: number;
+            /**
+             * Subtotal Cents
+             * @description Amount before tax. Null when tax is not calculated.
+             */
+            subtotal_cents?: number | null;
+            /**
+             * Tax Cents
+             * @description Tax included in term_price_cents. Null when tax is not calculated.
+             */
+            tax_cents?: number | null;
             /** Preview Invoice Id */
             preview_invoice_id?: string | null;
             /**
@@ -2561,6 +2581,16 @@ export interface components {
             currency: string;
             /** Term Price Cents */
             term_price_cents: number;
+            /**
+             * Subtotal Cents
+             * @description Amount before tax. Null when tax is not calculated.
+             */
+            subtotal_cents?: number | null;
+            /**
+             * Tax Cents
+             * @description Tax included in term_price_cents. Null when tax is not calculated.
+             */
+            tax_cents?: number | null;
             /** Preview Invoice Id */
             preview_invoice_id?: string | null;
             /**
