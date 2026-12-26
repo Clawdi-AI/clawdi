@@ -249,6 +249,23 @@ process.exit(${report.status});
 				const manifest = bundle(route.id, route.variant ?? undefined, runtime);
 				const resolved = hostedProviderConfiguration(manifest, runtime);
 				expect(resolved.catalog).toBeNull();
+				if (
+					runtime === "hermes" &&
+					["togetherai", "groq", "mistral"].includes(route.hermes.provider)
+				) {
+					expect(resolved.native).toEqual([]);
+					expect(resolved.connections).toEqual([
+						expect.objectContaining({
+							id: "saved-credential",
+							initialize: true,
+							baseUrl: route.base_url,
+							apiMode: "openai_chat",
+							envName: route.hermes.env,
+						}),
+					]);
+					continue;
+				}
+				expect(resolved.connections).toEqual([]);
 				expect(resolved.native[0]?.routing).toEqual(nativeAiProviderRuntime(route, runtime));
 				const config = buildNativeOpenClawProviderPatch(resolved.native, []).config;
 				expect(config.agents).toBeUndefined();
