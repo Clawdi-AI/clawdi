@@ -434,7 +434,7 @@ describe.skipIf(!enabled)("upstream Hermes adapter contract", () => {
 	});
 
 	test("every native API-key route is a provider Hermes resolves", () => {
-		// openai-codex signs in with OAuth; the next check covers it.
+		// openai-codex signs in with OAuth; the next check resolves it.
 		const providers = new Map(
 			NATIVE_AI_PROVIDERS.filter(({ id }) => id !== "openai-codex")
 				.map((entry) => nativeAiProviderRuntime(entry, "hermes"))
@@ -472,6 +472,22 @@ describe.skipIf(!enabled)("upstream Hermes adapter contract", () => {
 	});
 
 	test("Codex OAuth credential written by the CLI is read by Hermes", () => {
+		const resolved = managedPython(
+			[
+				"-c",
+				[
+					"import sys",
+					"sys.path.insert(0, sys.argv[1])",
+					"from hermes_cli.auth import resolve_provider",
+					"print(resolve_provider('openai-codex'))",
+				].join("\n"),
+				appRoot,
+			],
+			"",
+		);
+		expect(resolved.status, resolved.stderr).toBe(0);
+		expect(resolved.stdout.trim().split("\n").at(-1)).toBe("openai-codex");
+
 		const authPath = join(hermesHome, "auth.json");
 		const profileId = nativeOAuthProfileId("hermes", "clawdi-contract-codex");
 		const runHelper = (args: string[], material: unknown) => {
