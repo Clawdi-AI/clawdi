@@ -101,6 +101,10 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.41
+
+- Hosted Hermes agents now work with saved Gemini keys on current Hermes versions.
+
 ### CLI 0.16.40
 
 - Hosted Hermes agents now work with saved Together AI, Groq and Mistral keys. Choosing one no longer stops the agent from starting.

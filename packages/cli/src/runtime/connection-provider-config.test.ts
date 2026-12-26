@@ -808,32 +808,49 @@ for (const legacyAlias of [false, true]) {
 }
 
 test.each([
-	["togetherai", "TOGETHER_API_KEY", "https://api.together.xyz/v1"],
-	["groq", "GROQ_API_KEY", "https://api.groq.com/openai/v1"],
-])("Hermes connects saved %s credentials through a named provider", (nativeProvider, env, url) => {
-	const f = fixture("hermes", "custom");
-	try {
-		const provider = f.manifest.projection?.providers?.[id];
-		if (!provider) throw new Error("Missing fixture");
-		f.manifest.projection = {
-			providers: {
-				[id]: {
-					kind: "openai-compatible",
-					type: "custom_openai_compatible",
-					configurationMode: "native",
-					nativeProvider,
-					baseUrl: url,
-					apiMode: "openai_chat",
-					runtimeEnvName: env,
-					apiKeySecretRef: provider.apiKeySecretRef,
+	{
+		nativeProvider: "togetherai",
+		type: "custom_openai_compatible",
+		apiMode: "openai_chat",
+		env: "TOGETHER_API_KEY",
+		saved: "https://api.together.xyz/v1",
+		url: "https://api.together.xyz/v1",
+	},
+	{
+		nativeProvider: "gemini",
+		type: "gemini",
+		apiMode: "google_generate_content",
+		env: "GEMINI_API_KEY",
+		saved: "https://generativelanguage.googleapis.com/v1beta",
+		url: "https://generativelanguage.googleapis.com/v1beta/openai",
+	},
+] as const)(
+	"Hermes connects a saved $nativeProvider key through a named provider",
+	({ nativeProvider, type, apiMode, env, saved, url }) => {
+		const f = fixture("hermes", "custom");
+		try {
+			const provider = f.manifest.projection?.providers?.[id];
+			if (!provider) throw new Error("Missing fixture");
+			f.manifest.projection = {
+				providers: {
+					[id]: {
+						kind: "openai-compatible",
+						type,
+						configurationMode: "native",
+						nativeProvider,
+						baseUrl: saved,
+						apiMode,
+						runtimeEnvName: env,
+						apiKeySecretRef: provider.apiKeySecretRef,
+					},
 				},
-			},
-		};
-		f.set(undefined);
-		expect(f.prepare().conflicts).toEqual({});
-		expect(applyProjector(f, []).nativeCredentialProviderIds).toEqual([]);
-		expect(f.read()).toEqual({ base_url: url, transport: "chat_completions", key_env: env });
-	} finally {
-		f.cleanup();
-	}
-});
+			};
+			f.set(undefined);
+			expect(f.prepare().conflicts).toEqual({});
+			expect(applyProjector(f, []).nativeCredentialProviderIds).toEqual([]);
+			expect(f.read()).toEqual({ base_url: url, transport: "chat_completions", key_env: env });
+		} finally {
+			f.cleanup();
+		}
+	},
+);

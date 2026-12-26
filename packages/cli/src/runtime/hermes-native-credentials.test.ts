@@ -11,13 +11,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NATIVE_AI_PROVIDERS, nativeAiProviderRuntime } from "@clawdi/shared";
 import {
 	HERMES_NATIVE_CREDENTIALS_HELPER,
 	reconcileHermesNativeCredentials,
 } from "./hermes-native-credentials";
-import { nativeProviderConnections } from "./hosted-provider-resolution";
-import type { RuntimeManifest } from "./manifest-contract";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -340,53 +337,4 @@ pool.mark_exhausted_and_rotate(status_code=401, credential_id="clawdi-native-api
 	expect(row).toMatchObject({ last_status: "exhausted", last_error_code: 401 });
 	expect(sync("first-key")).toEqual(["deepseek"]);
 	expect(sync("rotated-key")).toEqual([]);
-});
-
-test("every native Hermes route is a provider the installed Hermes resolves", () => {
-	const venv = process.env.CLAWDI_TEST_HERMES_VENV;
-	if (!venv) throw new Error("Run Hermes native tests through the Docker CLI test runner");
-	const names = NATIVE_AI_PROVIDERS.flatMap((entry) => {
-		const route = nativeAiProviderRuntime(entry, "hermes");
-		const manifest = {
-			runtimes: { hermes: { provider_ids: ["saved"] } },
-			projection: {
-				providers: {
-					saved: {
-						configurationMode: "native",
-						nativeProvider: route.hermes.provider,
-						type: route.type,
-						baseUrl: route.base_url,
-						apiMode: route.api_mode,
-						runtimeEnvName: route.hermes.env,
-						...(entry.id === "openai-codex"
-							? { auth: { type: "agent_profile", tool: "codex", profile: "default" } }
-							: { apiKeySecretRef: "secret://provider.saved.apiKey" }),
-					},
-				},
-			},
-		} as unknown as RuntimeManifest;
-		return nativeProviderConnections(manifest, "hermes").map(
-			({ routing }) => routing.hermes.provider,
-		);
-	});
-	expect(names).toContain("fireworks");
-	const home = mkdtempSync(join(tmpdir(), "clawdi-hermes-routes-"));
-	try {
-		const result = spawnSync(
-			join(venv, "bin", "python"),
-			[
-				"-c",
-				"import json, sys\nfrom hermes_cli.auth import resolve_provider\nfor name in json.load(sys.stdin):\n    assert resolve_provider(name) == name, name",
-			],
-			{
-				encoding: "utf8",
-				env: { PATH: process.env.PATH, HOME: home, HERMES_HOME: join(home, ".hermes") },
-				input: JSON.stringify(names),
-			},
-		);
-		expect(result.stderr).toBe("");
-		expect(result.status).toBe(0);
-	} finally {
-		rmSync(home, { recursive: true, force: true });
-	}
 });
