@@ -32,6 +32,19 @@ export interface NativeProviderConnection {
 	auth: { kind: "api-key"; secretRef: string; envName: string } | { kind: "codex" };
 }
 
+// Hermes has no built-in provider for these saved connections: its resolve_provider()
+// rejects the names (NousResearch/hermes-agent v1.0.3, hermes_cli/auth.py). They use
+// Hermes' named `providers` entries instead. OpenClaw keeps its native plugins.
+const HERMES_NAMED_PROVIDERS: ReadonlySet<string> = new Set(["togetherai", "groq", "mistral"]);
+
+function usesHermesNamedProvider(input: HostedProviderProjection, runtimeName: string): boolean {
+	return (
+		runtimeName === "hermes" &&
+		input.configurationMode === "native" &&
+		HERMES_NAMED_PROVIDERS.has(input.nativeProvider ?? "")
+	);
+}
+
 export interface CustomProviderConnection {
 	credentialAuthority?: "native";
 	cloudIdentity?: { providerUuid: string; incarnationId: string };
@@ -52,15 +65,18 @@ export function customProviderConnections(
 		runtimeName,
 		manifest,
 	).filter(
-		([, input]) => input.configurationMode === "connection" || input.configurationMode === "custom",
+		([, input]) =>
+			input.configurationMode === "connection" ||
+			input.configurationMode === "custom" ||
+			usesHermesNamedProvider(input, runtimeName),
 	);
 	return entries.map(([id, input]) => {
+		const named = usesHermesNamedProvider(input, runtimeName);
 		if (
 			(runtimeName !== "openclaw" && runtimeName !== "hermes") ||
-			input.managed_by !== "user" ||
+			(!named && (input.managed_by !== "user" || input.nativeProvider)) ||
 			!input.apiKeySecretRef ||
 			input.auth ||
-			input.nativeProvider ||
 			!input.baseUrl ||
 			!input.apiMode ||
 			input.status === "error"
@@ -68,7 +84,7 @@ export function customProviderConnections(
 			throw new Error("Invalid custom provider connection");
 		return {
 			id,
-			initialize: input.configurationMode === "custom",
+			initialize: named || input.configurationMode === "custom",
 			cloudIdentity: input.cloudIdentity,
 			credentialAuthority: input.credentialAuthority,
 			baseUrl: input.baseUrl,
@@ -86,7 +102,10 @@ export function nativeProviderConnections(
 ): NativeProviderConnection[] {
 	if (runtimeName !== "openclaw" && runtimeName !== "hermes") return [];
 	return hostedProviderEntries(manifest.projection?.providers ?? {}, runtimeName, manifest)
-		.filter(([, input]) => input.configurationMode === "native")
+		.filter(
+			([, input]) =>
+				input.configurationMode === "native" && !usesHermesNamedProvider(input, runtimeName),
+		)
 		.map(([id, input]) => {
 			const codex = input.auth?.type === "agent_profile";
 			const routing = nativeAiProviderForRuntime(

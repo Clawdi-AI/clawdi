@@ -101,6 +101,10 @@ filtered. External dashboards and insights were not inspected; this migration
 only renames unmerged PR series and never-emitted definitions. See
 [metric and event definitions](docs/backend-development.md#product-analytics-and-operational-metrics).
 
+### CLI 0.16.40
+
+- Hosted Hermes agents now work with saved Together AI, Groq and Mistral keys. Choosing one no longer stops the agent from starting.
+
 ### CLI 0.16.39
 
 - One disconnected agent, or one with a rejected key, no longer stops background sync for the other agents on the same machine.

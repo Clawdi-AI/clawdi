@@ -47,6 +47,7 @@ import {
 	resolveHostedOpenClawWorkspace,
 } from "./hosted-openclaw-context";
 import {
+	customProviderConnections,
 	hostedProviderConfiguration,
 	hostedProviderEnvironment,
 } from "./hosted-provider-resolution";
@@ -903,11 +904,7 @@ function applyRuntimeResourceProjections(
 			observation.enabled &&
 			observation.status !== "install_failed" &&
 			observation.commandPath &&
-			((manifest.runtimes[name]?.provider_ids ?? []).some((id) =>
-				["connection", "custom"].includes(
-					manifest.projection?.providers?.[id]?.configurationMode ?? "",
-				),
-			) ||
+			(customProviderConnections(manifest, name).length > 0 ||
 				Object.keys(context.providerOwnership.transfers[name] ?? {}).length > 0)
 		) {
 			const previous = context.providerOwnership.transfers[name] ?? {};
