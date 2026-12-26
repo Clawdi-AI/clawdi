@@ -251,14 +251,17 @@ process.exit(${report.status});
 				expect(resolved.catalog).toBeNull();
 				if (
 					runtime === "hermes" &&
-					["togetherai", "groq", "mistral"].includes(route.hermes.provider)
+					["togetherai", "groq", "mistral", "gemini"].includes(route.hermes.provider)
 				) {
 					expect(resolved.native).toEqual([]);
 					expect(resolved.connections).toEqual([
 						expect.objectContaining({
 							id: "saved-credential",
 							initialize: true,
-							baseUrl: route.base_url,
+							baseUrl:
+								route.id === "gemini"
+									? "https://generativelanguage.googleapis.com/v1beta/openai"
+									: route.base_url,
 							apiMode: "openai_chat",
 							envName: route.hermes.env,
 						}),

@@ -33,16 +33,29 @@ export interface NativeProviderConnection {
 }
 
 // Hermes has no built-in provider for these saved connections: its resolve_provider()
-// rejects the names (NousResearch/hermes-agent v1.0.3, hermes_cli/auth.py). They use
-// Hermes' named `providers` entries instead. OpenClaw keeps its native plugins.
-const HERMES_NAMED_PROVIDERS: ReadonlySet<string> = new Set(["togetherai", "groq", "mistral"]);
+// rejects the names (NousResearch/hermes-agent v1.0.3 and v1.1.1, hermes_cli/auth.py).
+// They use Hermes' named `providers` entries instead. OpenClaw keeps its native plugins.
+// Named entries cannot speak the Gemini protocol, so Gemini uses Google's documented
+// OpenAI-compatible endpoint (https://ai.google.dev/gemini-api/docs/openai).
+export const HERMES_NAMED_PROVIDERS: Readonly<
+	Record<string, { baseUrl?: string; apiMode?: AiProviderApiMode }>
+> = {
+	togetherai: {},
+	groq: {},
+	mistral: {},
+	gemini: {
+		baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+		apiMode: "openai_chat",
+	},
+};
 
-function usesHermesNamedProvider(input: HostedProviderProjection, runtimeName: string): boolean {
-	return (
-		runtimeName === "hermes" &&
+function hermesNamedProvider(input: HostedProviderProjection, runtimeName: string) {
+	const provider = input.nativeProvider ?? "";
+	return runtimeName === "hermes" &&
 		input.configurationMode === "native" &&
-		HERMES_NAMED_PROVIDERS.has(input.nativeProvider ?? "")
-	);
+		Object.hasOwn(HERMES_NAMED_PROVIDERS, provider)
+		? HERMES_NAMED_PROVIDERS[provider]
+		: undefined;
 }
 
 export interface CustomProviderConnection {
@@ -68,10 +81,10 @@ export function customProviderConnections(
 		([, input]) =>
 			input.configurationMode === "connection" ||
 			input.configurationMode === "custom" ||
-			usesHermesNamedProvider(input, runtimeName),
+			hermesNamedProvider(input, runtimeName) !== undefined,
 	);
 	return entries.map(([id, input]) => {
-		const named = usesHermesNamedProvider(input, runtimeName);
+		const named = hermesNamedProvider(input, runtimeName);
 		if (
 			(runtimeName !== "openclaw" && runtimeName !== "hermes") ||
 			(!named && (input.managed_by !== "user" || input.nativeProvider)) ||
@@ -84,11 +97,11 @@ export function customProviderConnections(
 			throw new Error("Invalid custom provider connection");
 		return {
 			id,
-			initialize: named || input.configurationMode === "custom",
+			initialize: named !== undefined || input.configurationMode === "custom",
 			cloudIdentity: input.cloudIdentity,
 			credentialAuthority: input.credentialAuthority,
-			baseUrl: input.baseUrl,
-			apiMode: input.apiMode,
+			baseUrl: named?.baseUrl ?? input.baseUrl,
+			apiMode: named?.apiMode ?? input.apiMode,
 			envName: hostedProviderRuntimeEnvName(id, input, runtimeName),
 			secretRef: input.apiKeySecretRef,
 		};
@@ -104,7 +117,7 @@ export function nativeProviderConnections(
 	return hostedProviderEntries(manifest.projection?.providers ?? {}, runtimeName, manifest)
 		.filter(
 			([, input]) =>
-				input.configurationMode === "native" && !usesHermesNamedProvider(input, runtimeName),
+				input.configurationMode === "native" && !hermesNamedProvider(input, runtimeName),
 		)
 		.map(([id, input]) => {
 			const codex = input.auth?.type === "agent_profile";

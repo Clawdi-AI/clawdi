@@ -16,6 +16,7 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { NATIVE_AI_PROVIDERS, nativeAiProviderRuntime } from "@clawdi/shared";
 import {
 	HERMES_CODEX_AUTH_HELPER,
 	nativeOAuthProfileId,
@@ -46,6 +47,7 @@ import {
 	hostedHermesSkillSourceMatches,
 	removeHostedHermesSkill,
 } from "../../src/runtime/hosted-hermes-skill";
+import { HERMES_NAMED_PROVIDERS } from "../../src/runtime/hosted-provider-resolution";
 import { hostedSkillArchiveSourceIdentity } from "../../src/runtime/hosted-sourced-skill-archive";
 import { reconcileManagedBaileysCompatibility } from "../../src/runtime/managed-baileys-compat";
 import {
@@ -431,7 +433,61 @@ describe.skipIf(!enabled)("upstream Hermes adapter contract", () => {
 		expect(hermesPoolIds("openrouter")).toEqual([]);
 	});
 
+	test("every native API-key route is a provider Hermes resolves", () => {
+		// openai-codex signs in with OAuth; the next check resolves it.
+		const providers = new Map(
+			NATIVE_AI_PROVIDERS.filter(({ id }) => id !== "openai-codex")
+				.map((entry) => nativeAiProviderRuntime(entry, "hermes"))
+				.filter((route) => !Object.hasOwn(HERMES_NAMED_PROVIDERS, route.hermes.provider))
+				.map((route) => [
+					route.hermes.provider,
+					{
+						providerId: route.hermes.provider,
+						apiKey: "sk-clawdi-contract-not-real",
+						baseUrl: route.base_url,
+					},
+				]),
+		);
+		expect(providers.size).toBeGreaterThan(0);
+		const input = { home, workspaceRoot: home, strategies: {} };
+		// One at a time, so a removed provider is named in the failure.
+		const rejected = [...providers.values()].flatMap((provider) => {
+			try {
+				reconcileHermesNativeCredentials({
+					...input,
+					providers: [provider],
+					previousProviderIds: [],
+				});
+				reconcileHermesNativeCredentials({
+					...input,
+					providers: [],
+					previousProviderIds: [provider.providerId],
+				});
+				return [];
+			} catch {
+				return [provider.providerId];
+			}
+		});
+		expect(rejected).toEqual([]);
+	});
+
 	test("Codex OAuth credential written by the CLI is read by Hermes", () => {
+		const resolved = managedPython(
+			[
+				"-c",
+				[
+					"import sys",
+					"sys.path.insert(0, sys.argv[1])",
+					"from hermes_cli.auth import resolve_provider",
+					"print(resolve_provider('openai-codex'))",
+				].join("\n"),
+				appRoot,
+			],
+			"",
+		);
+		expect(resolved.status, resolved.stderr).toBe(0);
+		expect(resolved.stdout.trim().split("\n").at(-1)).toBe("openai-codex");
+
 		const authPath = join(hermesHome, "auth.json");
 		const profileId = nativeOAuthProfileId("hermes", "clawdi-contract-codex");
 		const runHelper = (args: string[], material: unknown) => {

@@ -92,10 +92,11 @@ OpenAI chat in OpenClaw and Anthropic Messages in Hermes; runtime routing
 overrides do not change the portable saved connection. Xiaomi Token Plan is
 not included because the audited Hermes version has no separate native profile.
 
-Together AI, Groq, and Mistral have native OpenClaw plugins but no built-in
-Hermes provider. The CLI connects their saved credentials to Hermes as named
-`providers` entries, the same path custom connections use; the saved connection
-is unchanged.
+Together AI, Groq, Mistral, and Gemini have native OpenClaw plugins but no
+built-in provider in current Hermes. The CLI connects their saved credentials to
+Hermes as named `providers` entries, the same path custom connections use; the
+saved connection is unchanged. Gemini uses Google's OpenAI-compatible endpoint
+there. The Hermes upstream contract checks that every other route still resolves.
 
 Omitted `configuration_mode` means the existing `catalog` contract. Existing
 catalog connections keep their explicit model intent until the user converts
