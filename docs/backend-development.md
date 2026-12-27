@@ -53,7 +53,9 @@ or object key column.
 
 To see what a purge would delete, run the read-only report from `backend/`. It
 prints one JSON line per lifecycle with row and object counts, and also covers
-lifecycles that have no due time:
+lifecycles that have no due time. Each statement is limited to 30 seconds; an
+account that exceeds it is printed with status `timed_out`, the remaining
+accounts are still reported, and the command exits with status 1:
 
 ```bash
 pdm report-principal-purge --lifecycle-id <uuid>

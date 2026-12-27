@@ -65,6 +65,7 @@ from app.services.managed_ai_provider import (
 from app.services.principal_lifecycle import PRINCIPAL_DATA_RETENTION, complete_principal_cleanup
 from app.services.principal_purge_worker import PrincipalPurgeWorker
 from app.services.user_provisioning import lazy_create_user_with_personal_project
+from scripts import report_principal_purge as report_script
 from scripts.report_principal_purge import report
 from tests.conftest import create_env_with_project, create_test_hosted_runtime_state
 from tests.migration_harness import load_migration
@@ -957,7 +958,7 @@ async def test_hosted_cleanup_calls_after_purge(sessions, store, http) -> None:
 
 
 @pytest.mark.committed_db
-async def test_dry_run_reports_unscheduled_accounts_without_deleting(engine, tmp_path) -> None:
+async def test_dry_run_reports_unscheduled_accounts_without_deleting(engine) -> None:
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     subject = f"user_report_{uuid.uuid4().hex}"
     async with sessions() as db:
@@ -994,7 +995,34 @@ async def test_dry_run_reports_unscheduled_accounts_without_deleting(engine, tmp
             terminated_at=_LONG_AGO,
             cleanup_completed_at=_LONG_AGO,
         )
-        db.add(lifecycle)
+        started_at = datetime.now(UTC)
+        own_session, other_session = (
+            Session(user_id=owner.id, local_session_id="s", started_at=started_at)
+            for owner in (user, other)
+        )
+        db.add_all([lifecycle, own_session, other_session])
+        await db.flush()
+        shared_source = f"session-share-sources/{user.id}/shared.json"
+        own_source = f"session-share-sources/{user.id}/own.json"
+        # Two rows of the account itself holding one key are not a reference.
+        for session, creator, key in (
+            (own_session, user, shared_source),
+            (own_session, user, own_source),
+            (own_session, user, own_source),
+            (other_session, other, shared_source),
+        ):
+            db.add(
+                SessionShare(
+                    session_id=session.id,
+                    created_by=creator.id,
+                    scope="session",
+                    end_position=0,
+                    source_protocol="snapshot-v1",
+                    source_revision="r1",
+                    snapshot_file_key=key,
+                    public_metadata={},
+                )
+            )
         await db.commit()
     try:
         for lifecycle_ids in ([lifecycle.id], None):
@@ -1003,9 +1031,16 @@ async def test_dry_run_reports_unscheduled_accounts_without_deleting(engine, tmp
             lines = map(json.loads, output.getvalue().splitlines())
             line = next(row for row in lines if row["lifecycle_id"] == str(lifecycle.id))
             assert line["status"] == "not_scheduled" and line["purge_due_at"] is None
-            assert line["rows"] == {"projects": 1, "skills": 2, "users": 1}
+            assert line["rows"] == {
+                "projects": 1,
+                "session_shares": 3,
+                "sessions": 1,
+                "skills": 2,
+                "users": 1,
+            }
             assert line["rows_of_other_accounts"] == {}
-            assert (line["files_total"], line["files_still_referenced"]) == (2, 1)
+            # Two skills, two share sources, and the session's legacy key.
+            assert (line["files_total"], line["files_still_referenced"]) == (5, 2)
             assert subject not in output.getvalue() and str(user.id) not in output.getvalue()
         output = io.StringIO()
         assert not await report(sessions, [uuid.uuid4()], output=output)
@@ -1023,10 +1058,52 @@ async def test_dry_run_reports_unscheduled_accounts_without_deleting(engine, tmp
     finally:
         async with sessions() as db:
             await db.execute(sa.delete(Skill).where(Skill.user_id.in_([user.id, other.id])))
+            await db.execute(sa.delete(Session).where(Session.user_id.in_([user.id, other.id])))
             await db.execute(sa.delete(User).where(User.id.in_([user.id, other.id])))
             await db.execute(
                 sa.delete(PrincipalLifecycle).where(PrincipalLifecycle.id == lifecycle.id)
             )
+            await db.commit()
+
+
+@pytest.mark.committed_db
+async def test_dry_run_continues_after_an_account_times_out(engine, monkeypatch) -> None:
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    slow, fast = (User(clerk_id=f"user_{uuid.uuid4().hex}", clerk_issuer=_ISSUER) for _ in "ab")
+    async with sessions() as db:
+        db.add_all([slow, fast])
+        await db.flush()
+        lifecycles = [
+            PrincipalLifecycle(
+                issuer=_ISSUER,
+                subject=user.clerk_id,
+                user_id=user.id,
+                terminated_at=_LONG_AGO,
+                cleanup_completed_at=_LONG_AGO,
+            )
+            for user in (slow, fast)
+        ]
+        db.add_all(lifecycles)
+        await db.commit()
+        ids = [lifecycle.id for lifecycle in lifecycles]
+
+    async def count(db: AsyncSession, *, user_id: uuid.UUID):
+        if user_id == slow.id:
+            await db.execute(sa.text("SELECT pg_sleep(60)"))
+        return await principal_purge.report_principal_purge(db, user_id=user_id)
+
+    monkeypatch.setattr(report_script, "report_principal_purge", count)
+    try:
+        output = io.StringIO()
+        assert not await report(sessions, ids, output=output, statement_timeout="2s")
+        timed_out, reported = map(json.loads, output.getvalue().splitlines())
+        assert timed_out == {"lifecycle_id": str(ids[0]), "status": "timed_out"}
+        assert reported["lifecycle_id"] == str(ids[1])
+        assert reported["status"] == "not_scheduled" and reported["rows"] == {"users": 1}
+    finally:
+        async with sessions() as db:
+            await db.execute(sa.delete(User).where(User.id.in_([slow.id, fast.id])))
+            await db.execute(sa.delete(PrincipalLifecycle).where(PrincipalLifecycle.id.in_(ids)))
             await db.commit()
 
 
