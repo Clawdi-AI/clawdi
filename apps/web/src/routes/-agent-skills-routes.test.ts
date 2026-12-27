@@ -118,7 +118,24 @@ for (const hosted of [false, true]) {
 			expect(llms.body).toContain("https://docs.clawdi.ai/llms.txt");
 			expect(llms.body).toContain("https://clawdi.ai/install.sh");
 			expect(llms.body).toContain("[CLI installer for Windows](https://clawdi.ai/install.ps1)");
-			for (const page of ["pricing", "hermes", "openclaw", "compare"]) {
+			for (const page of [
+				"pricing",
+				"hermes",
+				"openclaw",
+				"guides/openclaw-hosting",
+				"guides/hermes-hosting",
+				"compare",
+				"compare/hostinger",
+				"compare/cloudways",
+				"compare/hermes-cloud",
+				"compare/self-hosting",
+				"compare/openai-dots",
+				"compare/gemini-spark",
+				"compare/meta-muse",
+				"compare/grok-bot",
+				"compare/perplexity-computer",
+				"compare/cue",
+			]) {
 				expect(llms.body).toContain(`](https://clawdi.ai/${page})`);
 			}
 			expect(llms.body).toContain(`[Dashboard](${instanceOrigin}/)`);
