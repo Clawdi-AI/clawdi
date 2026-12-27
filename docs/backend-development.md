@@ -30,7 +30,8 @@ cleanup completes, `principal_lifecycles.purge_due_at` is set to the
 termination time plus 14 days. After it passes, `PrincipalPurgeWorker` in the
 channels worker process deletes the account's rows in bounded transactions, then
 the `users` row, then its stored objects. A lifecycle that has no due time,
-including every one completed before the column existed, is never purged.
+including every one completed before the column existed, is never purged unless
+an operator schedules it by id.
 
 - Every transaction re-checks the claim, the due time, the completed cleanup,
   and that the principal is neither suspended nor banned. Lifting the hold makes
@@ -61,6 +62,25 @@ accounts are still reported, and the command exits with status 1:
 pdm report-principal-purge --lifecycle-id <uuid>
 pdm report-principal-purge --all
 ```
+
+To schedule lifecycles that have no due time, list their ids. The command sets
+the normal due time, termination plus 14 days, and leaves the deletion and its
+checks to the worker. That time has usually passed already, so the worker may
+start purging as soon as the command commits, and a purge cannot be undone. Run
+it without `--execute` first; that writes nothing:
+
+```bash
+pdm schedule-principal-purge --lifecycle-id <uuid> --lifecycle-id <uuid>
+pdm schedule-principal-purge --lifecycle-id <uuid> --lifecycle-id <uuid> --execute
+```
+
+It prints one JSON line per id. `scheduled` means the due time was written and
+`eligible` that it was not. `already_scheduled` and `purged` lifecycles stay
+unchanged, so a repeat is safe. Any other status (`not_found`,
+`cleanup_pending`, `held`, `identity_mismatch`, `no_account_rows`) blocks the
+whole list: nothing is written and the command exits with status 1. Rows of
+another account are not checked here; the report shows them as `blocked`, and
+the worker refuses to purge such an account.
 
 ## Local backend loop
 

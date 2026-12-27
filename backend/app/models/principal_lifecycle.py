@@ -85,7 +85,8 @@ class PrincipalLifecycle(Base, TimestampMixin):
     cleanup_claim_id: Mapped[str | None] = mapped_column(String(64))
     cleanup_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # NULL means the retained data is never purged automatically. Lifecycles that
-    # completed cleanup before this column existed stay NULL permanently.
+    # completed cleanup before this column existed stay NULL unless an operator
+    # schedules them by id.
     purge_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     purge_attempts: Mapped[int] = mapped_column(
         Integer,
