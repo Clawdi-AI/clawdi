@@ -26,7 +26,6 @@ from sqlalchemy import (
     and_,
     cast,
     delete,
-    false,
     func,
     literal,
     or_,
@@ -265,7 +264,15 @@ def _not_owned_by(name: str, user_id: UUID) -> ColumnElement[bool]:
     table = _table(name)
     if name in OWNER_COLUMNS:
         return table.c[OWNER_COLUMNS[name]].is_distinct_from(user_id)
-    return ~owned_by(name, user_id)
+    foreign_key = _foreign_key(table.c[OWNER_PARENTS[name]])
+    parent = foreign_key.column
+    # NOT EXISTS, unlike NOT IN, stays an anti-join for an account of any size.
+    return ~(
+        select(literal(1))
+        .where(parent == foreign_key.parent, owned_by(parent.table.name, user_id))
+        .correlate(table)
+        .exists()
+    )
 
 
 def _conflicts(name: str, user_id: UUID) -> ColumnElement[bool] | None:
@@ -706,21 +713,20 @@ async def report_principal_purge(db: AsyncSession, *, user_id: UUID) -> Principa
     for name in FILE_KEY_COLUMNS:
         keys = union(*_key_selects(name, user_id, owned_by(name, user_id))).subquery()
         files[name] = (await db.scalar(select(func.count()).select_from(keys))) or 0
-    owned = _owned_file_keys(user_id).subquery()
+    owned = _owned_file_keys(user_id).cte("owned_file_keys")
     owned_key = list(owned.c)[0]
-    referenced: ColumnElement[bool] = or_(
-        false(),
+    # One join per table. Testing each key against every table in one OR would
+    # scan the tables again for each key once they outgrow a hashed subplan.
+    referenced = union(
         *(
-            owned_key.in_(
-                select(_table(name).c[column_name]).where(
-                    _table(name).c[column_name].is_not(None), _not_owned_by(name, user_id)
-                )
-            )
+            select(owned_key)
+            .join(_table(name), _table(name).c[column_name] == owned_key)
+            .where(_not_owned_by(name, user_id))
             for name, column_name in FILE_KEY_COLUMNS.items()
-        ),
-    )
+        )
+    ).subquery()
     total = (await db.scalar(select(func.count()).select_from(owned))) or 0
-    kept = (await db.scalar(select(func.count()).select_from(owned).where(referenced))) or 0
+    kept = (await db.scalar(select(func.count()).select_from(referenced))) or 0
     return PrincipalPurgeReport(
         rows=rows,
         conflicts=conflicts,
