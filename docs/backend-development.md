@@ -579,6 +579,31 @@ curl -fsS -H "Authorization: Bearer ${METRICS_BEARER_TOKEN}" http://localhost:80
 Done: `scripts/test.sh backend tests/test_metrics.py` verifies bearer protection,
 fixed labels, and aggregation across processes.
 
+## Session token origin
+
+Clerk session tokens carry the web origin they were issued for in `azp`
+([Clerk contract](https://clerk.com/docs/guides/sessions/manual-jwt-verification)).
+After the signature check, `services/clerk_authorized_party.py` compares it with
+`CLERK_AUTHORIZED_PARTIES`, or with `WEB_ORIGIN` when that list is unset.
+
+| Outcome | Meaning | `report` (default) | `enforce` |
+| --- | --- | --- | --- |
+| `allowed` | Origin is in the list | accepted | accepted |
+| `missing` | No `azp`, as in native apps | accepted | accepted |
+| `unknown` | Any other value | accepted | 401 |
+
+`clawdi_backend_clerk_session_origin_checks_total{outcome}` counts every
+verification, including session SSE revalidation, so it can exceed the request
+count. Each process also logs an unknown origin once per five minutes, at most
+20 distinct origins per window, as `Clerk session token has an unknown origin`.
+
+Before setting `CLERK_AUTHORIZED_PARTY_MODE=enforce`, check that no logged origin
+belongs to a real client, or add it to the list. Set the mode back to `report` and
+restart to undo. CLI OAuth tokens keep their own `authorized_parties` setting;
+API keys are not affected.
+
+Done: `scripts/test.sh backend tests/test_clerk_authorized_party.py` exits 0.
+
 ## Generated API client
 
 `packages/shared/src/api/api.generated.ts` is generated from FastAPI OpenAPI.

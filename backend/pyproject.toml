@@ -269,6 +269,7 @@ strict = [
     "app/services/channel_webhook_delivery_worker.py",
     "app/services/channel_webhooks.py",
     "app/services/channels.py",
+    "app/services/clerk_authorized_party.py",
     "app/services/clerk_backend.py",
     "app/services/clerk_cli_oauth_settings.py",
     "app/services/codex_oauth.py",

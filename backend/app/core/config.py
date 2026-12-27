@@ -1,6 +1,6 @@
 import os
 from ipaddress import AddressValueError, IPv6Address
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit, urlunsplit
 
 import idna
@@ -153,6 +153,21 @@ class Settings(BaseSettings):
     def _canonicalize_clerk_issuer(cls, value: str) -> str:
         return canonical_clerk_issuer(value)
 
+    @field_validator("clerk_authorized_parties")
+    @classmethod
+    def _canonicalize_clerk_authorized_parties(cls, value: list[str]) -> list[str]:
+        parties = [
+            _canonical_clerk_url(item, origin_only=True, label="CLERK_AUTHORIZED_PARTIES entry")
+            for item in value
+        ]
+        if "" in parties:
+            raise ValueError("CLERK_AUTHORIZED_PARTIES entries must not be empty")
+        return parties
+
+    @property
+    def session_authorized_parties(self) -> list[str]:
+        return self.clerk_authorized_parties or [self.web_origin.rstrip("/").lower()]
+
     @model_validator(mode="after")
     def _normalize_loaded_env_values(self) -> Self:
         if "BEGIN PUBLIC KEY" in self.clerk_pem_public_key:
@@ -242,6 +257,12 @@ class Settings(BaseSettings):
     # Empty values preserve the historical signature-only session validation.
     clerk_jwt_issuer: str = ""
     clerk_jwt_audience: str = ""
+    # Web origins whose Clerk session tokens this API expects (`azp` claim).
+    # Empty means WEB_ORIGIN. CORS_ORIGINS is not reused because it answers a
+    # different question and may list hosts that never sign users in.
+    clerk_authorized_parties: list[str] = []
+    # `report` only records unknown origins; `enforce` answers them with 401.
+    clerk_authorized_party_mode: Literal["report", "enforce"] = "report"
     # Dedicated to this Clerk webhook endpoint. It must not be shared with a
     # different endpoint because Clerk/Svix issues one secret per endpoint.
     clerk_webhook_signing_secret: SecretStr = SecretStr("")
