@@ -23,6 +23,7 @@ from app.services.discord_gateway_worker import DiscordGatewayWorker
 from app.services.metrics import metrics_content_type, render_metrics
 from app.services.plugin_catalog import PluginCatalogSyncWorker
 from app.services.principal_lifecycle_cleanup_worker import PrincipalLifecycleCleanupWorker
+from app.services.principal_purge_worker import PrincipalPurgeWorker
 from app.services.runtime_observation_retention_worker import RuntimeObservationRetentionWorker
 from app.services.session_event_retention_worker import SessionEventRetentionWorker
 from app.services.session_snapshot_retention_worker import SessionSnapshotRetentionWorker
@@ -150,6 +151,7 @@ def build_channel_workers() -> tuple[
     DiscordCommandReconciliationWorker,
     DiscordGatewayWorker,
     PrincipalLifecycleCleanupWorker,
+    PrincipalPurgeWorker,
     ChannelMessageRetentionWorker,
     RuntimeObservationRetentionWorker,
     SessionEventRetentionWorker,
@@ -168,6 +170,7 @@ def build_channel_workers() -> tuple[
         DiscordCommandReconciliationWorker(async_session_factory),
         DiscordGatewayWorker(async_session_factory, lock_engine=engine),
         PrincipalLifecycleCleanupWorker(async_session_factory),
+        PrincipalPurgeWorker(async_session_factory),
         ChannelMessageRetentionWorker(async_session_factory),
         RuntimeObservationRetentionWorker(async_session_factory),
         SessionEventRetentionWorker(async_session_factory),

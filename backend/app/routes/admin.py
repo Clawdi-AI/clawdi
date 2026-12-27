@@ -43,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.auth import require_admin_api_key
+from app.core.config import settings
 from app.core.database import get_control_session, get_session
 from app.models.ai_provider import AiProvider, AiProviderAuthPayload
 from app.models.api_key import ApiKey
@@ -803,6 +804,22 @@ async def _find_deployment_managed_provider_cleanup_owner(
             raise
         target, cleanup_completed_at = row
         return target, cleanup_completed_at
+
+
+async def _purged_owner_cleanup_completed_at(
+    db: AsyncSession, owner: PlatformOwner
+) -> datetime | None:
+    """Return cleanup evidence once a terminated owner's provider rows are purged."""
+
+    if owner.kind != PRINCIPAL_KIND_CLERK or not settings.clerk_jwt_issuer:
+        return None
+    return await db.scalar(
+        select(PrincipalLifecycle.cleanup_completed_at).where(
+            PrincipalLifecycle.issuer == settings.clerk_jwt_issuer,
+            PrincipalLifecycle.subject == owner.ref,
+            PrincipalLifecycle.purge_data_deleted_at.is_not(None),
+        )
+    )
 
 
 async def _raise_deployment_managed_provider_scope_denied(
@@ -1582,6 +1599,41 @@ async def admin_cleanup_deployment_managed_ai_provider(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "managed AI provider not found")
     owner = body.owner
     action = "ai_provider.managed.cleanup"
+    purged_cleanup_completed_at = await _purged_owner_cleanup_completed_at(db, owner)
+    if purged_cleanup_completed_at is not None:
+        # Cleanup archived every provider of this owner before the purge deleted
+        # the rows, so a late retry still gets proof. An id that exists now can
+        # only belong to someone else.
+        mismatch = (
+            await db.scalar(
+                select(AiProvider.id).where(AiProvider.id == body.expected_provider_uuid)
+            )
+            is not None
+        )
+        _record_deployment_managed_provider_audit(
+            db,
+            action=action,
+            owner=owner,
+            owner_user_id=None,
+            provider_id=provider_id,
+            outcome="identity_mismatch" if mismatch else "already_archived",
+        )
+        await db.commit()
+        if mismatch:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Managed AI provider cleanup identity did not match",
+            )
+        return AdminDeploymentManagedAiProviderCleanupReceipt(
+            status="already_archived",
+            authority="completed_principal_cleanup",
+            owner=owner,
+            provider_id=provider_id,
+            provider_uuid=body.expected_provider_uuid,
+            provisioning_discovery_key=body.provisioning_discovery_key,
+            archived_at=purged_cleanup_completed_at,
+            principal_cleanup_completed_at=purged_cleanup_completed_at,
+        )
     target, principal_cleanup_completed_at = await _find_deployment_managed_provider_cleanup_owner(
         db,
         owner=owner,

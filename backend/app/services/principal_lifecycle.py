@@ -85,6 +85,8 @@ class PrincipalCleanupClaimLostError(RuntimeError):
 
 PRINCIPAL_CLEANUP_CLAIM_LEASE_SECONDS = 60
 PRINCIPAL_CLEANUP_BACKOFF_CAP_SECONDS = 15 * 60
+# Retained data is purged this long after termination (services/principal_purge.py).
+PRINCIPAL_DATA_RETENTION = timedelta(days=14)
 _USER_AUTHORITY_LOCK_PREFIX = "user-authority:"
 _API_KEY_USER_AUTHORITY_LOCK = select(
     ApiKey.user_id,
@@ -1044,6 +1046,7 @@ def _mark_principal_cleanup_complete(
     lifecycle.next_cleanup_attempt_at = None
     lifecycle.cleanup_claim_id = None
     lifecycle.cleanup_claimed_at = None
+    lifecycle.purge_due_at = lifecycle.terminated_at + PRINCIPAL_DATA_RETENTION
 
 
 async def claim_principal_cleanup(
@@ -1140,6 +1143,7 @@ __all__ = [
     "ClaimedPrincipalCleanup",
     "PRINCIPAL_CLEANUP_BACKOFF_CAP_SECONDS",
     "PRINCIPAL_CLEANUP_CLAIM_LEASE_SECONDS",
+    "PRINCIPAL_DATA_RETENTION",
     "PrincipalCleanupClaimLostError",
     "PrincipalDeletionReceipt",
     "PrincipalIdentityConflictError",
