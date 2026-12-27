@@ -39,6 +39,7 @@ from app.models.user import PRINCIPAL_KIND_CLERK, USER_AVATAR_URL_MAX_LENGTH, Us
 from app.schemas.problem import ACCOUNT_SUSPENDED_DETAIL, AccountSuspendedProblem
 from app.services.app_setting_registry import CLERK_CLI_OAUTH_SPEC
 from app.services.app_settings import AppSettingUnavailable, resolve_app_setting
+from app.services.clerk_authorized_party import session_authorized_party_accepted
 from app.services.clerk_backend import (
     ClerkBackendError,
     clerk_backend_headers,
@@ -669,7 +670,9 @@ def _decode_clerk_session_jwt(token: str, signing_key: str | jwt.PyJWK) -> _JwtC
         )
     except (jwt.InvalidTokenError, ValidationError):
         return None
-    return payload if _session_claims_match_configured_clerk_values(payload) else None
+    if not _session_claims_match_configured_clerk_values(payload):
+        return None
+    return payload if session_authorized_party_accepted(payload) else None
 
 
 def _decode_clerk_oauth_access_jwt(

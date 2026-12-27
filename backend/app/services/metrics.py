@@ -5,6 +5,7 @@ import logging
 import os
 from collections.abc import Generator
 from contextlib import contextmanager
+from typing import Literal
 
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
@@ -81,6 +82,21 @@ def record_authenticated_request(kind: str, surface: str) -> None:
             surface,
             type(exc).__name__,
         )
+
+
+clerk_session_origin_checks = Counter(
+    "clawdi_backend_clerk_session_origin_checks_total",
+    "Verified Clerk session tokens by whether their origin is allowed, missing or unknown",
+    ["outcome"],
+    registry=registry,
+)
+
+
+def record_clerk_session_origin(outcome: Literal["allowed", "missing", "unknown"]) -> None:
+    try:
+        clerk_session_origin_checks.labels(outcome=outcome).inc()
+    except Exception:
+        logger.warning("Clerk session origin metric capture failed")
 
 
 inbound_messages = Counter(
