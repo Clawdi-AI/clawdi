@@ -196,7 +196,7 @@ async def _begin_idempotent_mutation(
     operation: str,
     idempotency_key: str,
     request_payload: dict[str, Any],
-    owner_user_id: UUID,
+    owner_user_id: UUID | None,
 ) -> tuple[str, PlatformReplay | None]:
     request_hash = platform_request_hash(request_payload)
     existing = await lock_platform_idempotency(
@@ -254,7 +254,7 @@ def _record_admin_audit(
     request: Request,
     *,
     action: str,
-    target_user_id: UUID,
+    target_user_id: UUID | None,
     environment_id: UUID,
     deployment_id: str,
     outcome: str,
@@ -326,7 +326,7 @@ def _record_cursor_expiry_audit(
     db: AsyncSession,
     request: Request,
     *,
-    target_user_id: UUID,
+    target_user_id: UUID | None,
     environment_id: UUID,
     deployment_id: str,
     operation: str,
@@ -410,6 +410,16 @@ async def _load_fence_binding(
             )
         )
     return fence
+
+
+async def _retained_owner_id(db: AsyncSession, owner_id: UUID) -> UUID | None:
+    """Return the owner for foreign keys, or None once its account row is purged.
+
+    The fence is permanent and outlives the account, so retirement must stay
+    replayable after the users row is gone.
+    """
+
+    return await db.scalar(select(User.id).where(User.id == owner_id))
 
 
 @router.post("/auth/keys", response_model=ApiKeyCreated)
@@ -575,6 +585,7 @@ async def retire_runtime_environment_endpoint(
 ) -> JSONResponse:
     binding = await _load_fence_binding(db, environment_id=environment_id)
     binding_owner_id = binding.owner_id
+    retained_owner_id = await _retained_owner_id(db, binding_owner_id)
     request_payload = {
         "environmentId": str(environment_id),
         **body.model_dump(mode="json", by_alias=True),
@@ -584,7 +595,7 @@ async def retire_runtime_environment_endpoint(
         operation="v2.runtime.environment.retire",
         idempotency_key=idempotency_key,
         request_payload=request_payload,
-        owner_user_id=binding_owner_id,
+        owner_user_id=retained_owner_id,
     )
     if replay is not None:
         return _replay_response(replay)
@@ -603,7 +614,7 @@ async def retire_runtime_environment_endpoint(
                 db,
                 request,
                 action="runtime_environment.retire",
-                target_user_id=binding_owner_id,
+                target_user_id=retained_owner_id,
                 environment_id=environment_id,
                 deployment_id=body.expected_deployment_binding,
                 outcome="transitioned",
@@ -625,7 +636,7 @@ async def retire_runtime_environment_endpoint(
                 db,
                 request,
                 action="runtime_environment.retire_replay",
-                target_user_id=binding_owner_id,
+                target_user_id=retained_owner_id,
                 environment_id=environment_id,
                 deployment_id=body.expected_deployment_binding,
                 outcome="replayed",
@@ -641,7 +652,7 @@ async def retire_runtime_environment_endpoint(
                 db,
                 request,
                 action="runtime_environment.retire_adopted",
-                target_user_id=binding_owner_id,
+                target_user_id=retained_owner_id,
                 environment_id=environment_id,
                 deployment_id=body.expected_deployment_binding,
                 outcome="adopted",
@@ -656,7 +667,7 @@ async def retire_runtime_environment_endpoint(
             operation="v2.runtime.environment.retire",
             idempotency_key=idempotency_key,
             request_hash=request_hash,
-            owner_user_id=binding_owner_id,
+            owner_user_id=retained_owner_id,
             resource_type="runtime_environment_fence",
             resource_id=str(environment_id),
             response_status=status.HTTP_200_OK,
@@ -670,7 +681,7 @@ async def retire_runtime_environment_endpoint(
                 db,
                 request,
                 action="runtime_environment.retire",
-                target_user_id=binding_owner_id,
+                target_user_id=retained_owner_id,
                 environment_id=environment_id,
                 deployment_id=body.expected_deployment_binding,
                 outcome=exc.code,
@@ -803,7 +814,7 @@ async def _commit_cursor_expiry_or_rollback(
         _record_cursor_expiry_audit(
             db,
             request,
-            target_user_id=owner_id,
+            target_user_id=await _retained_owner_id(db, owner_id),
             environment_id=environment_id,
             deployment_id=deployment_id,
             operation=operation,

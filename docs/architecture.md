@@ -653,6 +653,7 @@ Core tables verified under `backend/app/models/`:
 | `memories` | Built-in memory text, tags, direct Agent or legacy Session provenance, metadata, access counters, and optional embedding vector. |
 | `ai_providers`, `ai_provider_auth_payloads` | Account-global provider metadata and encrypted provider auth payloads. |
 | `channel_accounts`, `channel_bot_agent_links`, `channel_secrets`, `channel_bindings`, `channel_binding_aliases`, `channel_pair_codes`, `channel_messages`, `channel_deliveries`, `channel_agent_credentials`, `channel_whatsapp_auth_certs`, `channel_debug_events`, `channel_attachment_uploads`, `channel_scheduled_messages`, `channel_agent_references` | Native channel control state, routing, inbox/outbox, credentials, debug and provider-specific state. |
+| `principal_lifecycles`, `principal_purge_files` | Permanent record of a deleted Clerk identity with its access cleanup and data purge progress, and the object keys a running purge still has to delete. |
 | `control_plane_audit_events` | Audit events for control-plane-facing operations exposed by this backend. |
 | `device_authorizations` | CLI device authorization flow state. |
 

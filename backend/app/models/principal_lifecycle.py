@@ -8,6 +8,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -45,6 +46,20 @@ class PrincipalLifecycle(Base, TimestampMixin):
             "next_cleanup_attempt_at",
             postgresql_where=text("cleanup_completed_at IS NULL"),
         ),
+        CheckConstraint(
+            "purge_attempts >= 0 AND "
+            "(purge_claim_id IS NULL) = (purge_claimed_at IS NULL) AND "
+            "(purge_due_at IS NULL OR cleanup_completed_at IS NOT NULL) AND "
+            "(purge_due_at IS NOT NULL OR (purge_claim_id IS NULL "
+            "AND purge_data_deleted_at IS NULL AND purge_completed_at IS NULL)) AND "
+            "(purge_completed_at IS NULL OR purge_claim_id IS NULL)",
+            name="ck_principal_lifecycles_purge",
+        ),
+        Index(
+            "ix_principal_lifecycles_purge_due",
+            "purge_due_at",
+            postgresql_where=text("purge_due_at IS NOT NULL AND purge_completed_at IS NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -69,6 +84,35 @@ class PrincipalLifecycle(Base, TimestampMixin):
     )
     cleanup_claim_id: Mapped[str | None] = mapped_column(String(64))
     cleanup_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # NULL means the retained data is never purged automatically. Lifecycles that
+    # completed cleanup before this column existed stay NULL permanently.
+    purge_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purge_attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    next_purge_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purge_claim_id: Mapped[str | None] = mapped_column(String(64))
+    purge_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The users row and all owned rows are gone; only listed files may remain.
+    purge_data_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purge_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PrincipalPurgeFile(Base):
+    """Object key recorded in the same transaction that deletes its owning row."""
+
+    __tablename__ = "principal_purge_files"
+
+    # RESTRICT keeps the only remaining list of undeleted objects.
+    lifecycle_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("principal_lifecycles.id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    file_key: Mapped[str] = mapped_column(Text, primary_key=True)
 
 
 class ClerkWebhookEventReceipt(Base, TimestampMixin):

@@ -23,6 +23,43 @@ Set `CLERK_WEBHOOK_SIGNING_SECRET`, `CLERK_SECRET_KEY`, and
 `CLERK_JWT_ISSUER`. Backend API calls use the pinned Clerk API version
 `2026-05-12`.
 
+### Purging deleted accounts
+
+`user.deleted` revokes access at once but retains the account's data. When that
+cleanup completes, `principal_lifecycles.purge_due_at` is set to the
+termination time plus 14 days. After it passes, `PrincipalPurgeWorker` in the
+channels worker process deletes the account's rows in bounded transactions, then
+the `users` row, then its stored objects. A lifecycle that has no due time,
+including every one completed before the column existed, is never purged.
+
+- Every transaction re-checks the claim, the due time, the completed cleanup,
+  and that the principal is neither suspended nor banned. Lifting the hold makes
+  a due purge eligible again.
+- Object keys are recorded in `principal_purge_files` in the transaction that
+  deletes their rows. An object is deleted only when no remaining row of any
+  account references its key. Nothing is deleted by prefix.
+- The purge stops before deleting anything if the account no longer matches the
+  lifecycle's identity, or if deleting it would remove another account's rows.
+  It logs the reason and retries with backoff.
+- The records that keep an identity closed remain: the lifecycle, webhook
+  receipts, Clerk authority and suspension rows, runtime fences and observation
+  evidence, and pending OAuth revocations. Audit events remain without a user
+  reference.
+
+A new table with account data must be added to the ownership map in
+`app/services/principal_purge.py`; `tests/test_principal_purge.py` compares that
+map with the migrated schema and fails for an unclassified table, foreign key,
+or object key column.
+
+To see what a purge would delete, run the read-only report from `backend/`. It
+prints one JSON line per lifecycle with row and object counts, and also covers
+lifecycles that have no due time:
+
+```bash
+pdm report-principal-purge --lifecycle-id <uuid>
+pdm report-principal-purge --all
+```
+
 ## Local backend loop
 
 Use the canonical local-stack runbook in
