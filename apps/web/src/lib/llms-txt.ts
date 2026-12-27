@@ -32,7 +32,7 @@ export function llmsTxt(publicOrigin: string, instanceOrigin: string): string {
 - [Clawdi vs Hermes Cloud](https://clawdi.ai/compare/hermes-cloud): Hermes hosting from Nous Research.
 - [Clawdi vs VPS self-hosting](https://clawdi.ai/compare/self-hosting): Running the server yourself.
 - [Clawdi vs OpenAI dots](https://clawdi.ai/compare/openai-dots): The always-on agent in ChatGPT.
-- [Clawdi vs Gemini agent](https://clawdi.ai/compare/gemini-spark): Google's agent, formerly Gemini Spark.
+- [Clawdi vs Tasks in Gemini](https://clawdi.ai/compare/gemini-spark): Google's task feature in the Gemini app, formerly Gemini Spark.
 - [Clawdi vs Meta Muse](https://clawdi.ai/compare/meta-muse): Meta's personal agent.
 - [Clawdi vs Grok Bot](https://clawdi.ai/compare/grok-bot): SpaceXSI's team of bots.
 - [Clawdi vs Perplexity Computer](https://clawdi.ai/compare/perplexity-computer): Perplexity's multi-model agent.
