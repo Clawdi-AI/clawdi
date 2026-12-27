@@ -114,7 +114,10 @@ async def _main(lifecycle_ids: list[UUID], *, execute: bool) -> int:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0] if __doc__ else None,
+        allow_abbrev=False,  # an abbreviation must not stand in for --execute
+    )
     parser.add_argument(
         "--lifecycle-id", type=UUID, action="append", dest="lifecycle_ids", required=True
     )
