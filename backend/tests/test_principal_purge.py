@@ -67,6 +67,7 @@ from app.services.principal_purge_worker import PrincipalPurgeWorker
 from app.services.user_provisioning import lazy_create_user_with_personal_project
 from scripts import report_principal_purge as report_script
 from scripts.report_principal_purge import report
+from scripts.schedule_principal_purge import schedule
 from tests.conftest import create_env_with_project, create_test_hosted_runtime_state
 from tests.migration_harness import load_migration
 from tests.test_clerk_webhook import _payload, _signed_headers
@@ -651,6 +652,117 @@ async def test_existing_rows_without_a_due_time_are_never_purged(sessions, store
     assert (await _lifecycle(sessions, account)).purge_due_at is None
     assert await _owned_counts(sessions, account) == before
     assert await _stored(store, account) == set(account.files)
+
+
+async def _unscheduled(sessions, store: LocalFileStore, label: str) -> Account:
+    account = await _seed_account(sessions, store, label)
+    await _terminate(sessions, account)
+    await _update_lifecycle(sessions, account, purge_due_at=None)
+    return account
+
+
+async def _update_lifecycle(sessions, account: Account, **values: object) -> None:
+    async with sessions() as db:
+        await db.execute(
+            sa.update(PrincipalLifecycle)
+            .where(PrincipalLifecycle.id == account.lifecycle_id)
+            .values(**values)
+        )
+        await db.commit()
+
+
+async def _schedule(
+    sessions, *lifecycle_ids: uuid.UUID | None, execute: bool
+) -> tuple[bool, list[tuple[str, str | None]]]:
+    output = io.StringIO()
+    accepted = await schedule(sessions, lifecycle_ids, execute=execute, output=output)
+    lines = [json.loads(line) for line in output.getvalue().splitlines()]
+    assert [line["lifecycle_id"] for line in lines] == [str(item) for item in lifecycle_ids]
+    assert all(line.keys() == {"lifecycle_id", "status", "purge_due_at"} for line in lines)
+    return accepted, [(line["status"], line["purge_due_at"]) for line in lines]
+
+
+async def test_only_listed_lifecycles_are_scheduled_and_then_purged(sessions, store) -> None:
+    listed = await _unscheduled(sessions, store, "listed")
+    unlisted = await _unscheduled(sessions, store, "unlisted")
+    due_at = _LONG_AGO + PRINCIPAL_DATA_RETENTION
+
+    assert await _schedule(sessions, listed.lifecycle_id, execute=False) == (
+        True,
+        [("eligible", due_at.isoformat())],
+    )
+    assert (await _lifecycle(sessions, listed)).purge_due_at is None
+
+    assert await _schedule(sessions, listed.lifecycle_id, execute=True) == (
+        True,
+        [("scheduled", due_at.isoformat())],
+    )
+    scheduled = await _lifecycle(sessions, listed)
+    assert scheduled.purge_due_at == due_at
+    assert (await _lifecycle(sessions, unlisted)).purge_due_at is None
+
+    assert await _schedule(sessions, listed.lifecycle_id, execute=True) == (
+        True,
+        [("already_scheduled", due_at.isoformat())],
+    )
+    assert (await _lifecycle(sessions, listed)).updated_at == scheduled.updated_at
+
+    before = await _owned_counts(sessions, unlisted)
+    worker = PrincipalPurgeWorker(sessions, file_store=store)
+    assert await worker.run_once() == listed.lifecycle_id
+    await worker.run_once()
+    await _assert_purged(sessions, store, listed)
+    assert await _owned_counts(sessions, unlisted) == before
+    assert await _stored(store, unlisted) == set(unlisted.files)
+    assert await _schedule(sessions, listed.lifecycle_id, execute=True) == (
+        True,
+        [("purged", due_at.isoformat())],
+    )
+
+
+@pytest.mark.parametrize(
+    "reason",
+    ["not_found", "cleanup_pending", "held", "identity_mismatch", "no_account_rows"],
+)
+async def test_one_unpurgeable_lifecycle_blocks_the_whole_list(sessions, store, reason) -> None:
+    good = await _unscheduled(sessions, store, "good")
+    bad = await _unscheduled(sessions, store, "bad")
+    if reason == "not_found":
+        bad.lifecycle_id = uuid.uuid4()
+    elif reason == "cleanup_pending":
+        await _update_lifecycle(
+            sessions, bad, cleanup_completed_at=None, next_cleanup_attempt_at=_LONG_AGO
+        )
+    elif reason == "no_account_rows":
+        await _update_lifecycle(sessions, bad, user_id=None)
+    else:
+        async with sessions() as db:
+            if reason == "held":
+                db.add(
+                    ClerkPrincipalSuspension(
+                        issuer=_ISSUER,
+                        subject=bad.subject,
+                        user_id=bad.user_id,
+                        suspended_at=_LONG_AGO,
+                        reason="review",
+                    )
+                )
+            else:
+                await db.execute(
+                    sa.update(User)
+                    .where(User.id == bad.user_id)
+                    .values(clerk_id=f"user_new_{uuid.uuid4().hex}")
+                )
+            await db.commit()
+
+    due_at = (_LONG_AGO + PRINCIPAL_DATA_RETENTION).isoformat()
+    assert await _schedule(sessions, good.lifecycle_id, bad.lifecycle_id, execute=True) == (
+        False,
+        [("eligible", due_at), (reason, None)],
+    )
+    assert (await _lifecycle(sessions, good)).purge_due_at is None
+    if reason != "not_found":
+        assert (await _lifecycle(sessions, bad)).purge_due_at is None
 
 
 async def test_purge_waits_for_its_due_time(sessions, store) -> None:

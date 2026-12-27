@@ -459,6 +459,15 @@ async def _lock_claimed(
     return lifecycle
 
 
+def is_lifecycle_account(user: User | None, lifecycle: PrincipalLifecycle) -> bool:
+    return (
+        user is not None
+        and user.principal_kind == PRINCIPAL_KIND_CLERK
+        and user.clerk_id == lifecycle.subject
+        and user.clerk_issuer == lifecycle.issuer
+    )
+
+
 async def _assert_account_purgeable(db: AsyncSession, lifecycle: PrincipalLifecycle) -> UUID:
     """Lock the account and refuse any identity or ownership doubt."""
 
@@ -468,12 +477,7 @@ async def _assert_account_purgeable(db: AsyncSession, lifecycle: PrincipalLifecy
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if (
-        user is None
-        or user.principal_kind != PRINCIPAL_KIND_CLERK
-        or user.clerk_id != lifecycle.subject
-        or user.clerk_issuer != lifecycle.issuer
-    ):
+    if user is None or not is_lifecycle_account(user, lifecycle):
         raise PrincipalPurgeBlockedError("account identity does not match its lifecycle")
     for name in owned_tables():
         condition = _conflicts(name, user.id)
@@ -755,6 +759,7 @@ __all__ = [
     "complete_principal_purge",
     "delete_purged_account",
     "forget_purge_files",
+    "is_lifecycle_account",
     "is_purge_held",
     "next_purge_files",
     "owned_by",
