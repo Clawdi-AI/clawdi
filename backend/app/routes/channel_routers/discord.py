@@ -62,6 +62,7 @@ from app.routes.channel_routers.shared import (
     discord_bot_user,
     discord_gateway_dispatch,
     discord_interaction_content,
+    discord_path_segments,
     discord_retry_after_seconds,
     fan_out_discord_global_commands,
     handle_discord_application_commands,
@@ -354,11 +355,14 @@ async def discord_agent_rest(
     authorization: str | None = Header(default=None),
     db: AsyncSession = Depends(get_session),
 ) -> object:
+    try:
+        segments = discord_path_segments(discord_path)
+    except HTTPException:
+        return _discord_rest_error("Missing Access", 50001, 403)
     agent = await resolve_discord_agent_context(db, authorization)
     account = agent.account
     account_id = account.id
     link_id = agent.link.id
-    segments = [segment for segment in discord_path.strip("/").split("/") if segment]
     if segments in (["gateway"], ["gateway", "bot"]):
         return {
             "url": _discord_gateway_url(agent),
@@ -579,6 +583,9 @@ async def _authorize_discord_channel_request(
         if exc.status_code != status.HTTP_403_FORBIDDEN:
             raise
 
+    # Message references carry IDs from the request body, not the parsed path.
+    if discord_path_segments(channel_id) != [channel_id]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="channel is not paired")
     path = f"channels/{channel_id}"
     preflight = await request_discord_provider(
         account=agent.account,

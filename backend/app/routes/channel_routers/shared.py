@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from urllib.parse import quote, unquote
 from uuid import UUID
 
 import httpx
@@ -1401,6 +1403,29 @@ class DiscordProviderResult:
             return None
 
 
+# RFC 3986 pchar: legal in a path segment without escaping (``@me``, ``name:id``).
+_DISCORD_PATH_SEGMENT_SAFE = "!$&'()*+,;=:@"
+_DISCORD_FORBIDDEN_IN_SEGMENT = re.compile(r"[\x00-\x1f\x7f/\\]|%[0-9A-Fa-f]{2}")
+
+
+def discord_path_segments(path: str) -> list[str]:
+    """Split a Discord REST path into the literal segments to authorize and send.
+
+    Empty segments are dropped. discord-api-types escapes the asterisk keycap
+    emoji twice, so one remaining escape layer is decoded before validation.
+    """
+    segments = [unquote(segment) for segment in path.split("/") if segment]
+    if any(
+        segment in {".", ".."} or _DISCORD_FORBIDDEN_IN_SEGMENT.search(segment)
+        for segment in segments
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="discord path is not allowed",
+        )
+    return segments
+
+
 async def request_discord_provider(
     *,
     account: ChannelAccount,
@@ -1411,11 +1436,13 @@ async def request_discord_provider(
     query_params: Mapping[str, str] | None = None,
     request_headers: Mapping[str, str] | None = None,
 ) -> DiscordProviderResult:
+    segments = discord_path_segments(path)
+    normalized_path = f"/{'/'.join(segments)}"
+    encoded_path = "/".join(quote(segment, safe=_DISCORD_PATH_SEGMENT_SAFE) for segment in segments)
     token = decrypt_provider_token(account)
-    normalized_path = f"/{path.lstrip('/')}"
     base_url = settings.channel_discord_api_base_url.strip()
     _validate_discord_provider_base_url(base_url)
-    url = f"{base_url.rstrip('/')}{normalized_path}"
+    url = f"{base_url.rstrip('/')}/{encoded_path}"
     headers = {
         "Authorization": f"Bot {token}",
         "Content-Type": content_type,
