@@ -20,7 +20,23 @@ export function llmsTxt(publicOrigin: string, instanceOrigin: string): string {
 - [Pricing](https://clawdi.ai/pricing): Cloud plans and pricing.
 - [Hermes hosting](https://clawdi.ai/hermes): Run a Hermes agent in the cloud.
 - [OpenClaw hosting](https://clawdi.ai/openclaw): Run an OpenClaw agent in the cloud.
-- [Compare](https://clawdi.ai/compare): How Clawdi compares with other ways to run agents.
+
+## Hosting guides
+- [How to choose OpenClaw hosting](https://clawdi.ai/guides/openclaw-hosting): Managed plans and a VPS compared.
+- [How to choose Hermes hosting](https://clawdi.ai/guides/hermes-hosting): Hermes Cloud, managed plans, and a VPS compared.
+
+## Comparisons
+- [All comparisons](https://clawdi.ai/compare): Clawdi and other ways to run agents.
+- [Clawdi vs Hostinger](https://clawdi.ai/compare/hostinger): Managed OpenClaw and Hermes, prepaid or monthly.
+- [Clawdi vs Cloudways](https://clawdi.ai/compare/cloudways): Managed OpenClaw and Hermes, with backups or pay-as-you-go AI.
+- [Clawdi vs Hermes Cloud](https://clawdi.ai/compare/hermes-cloud): Hermes hosting from Nous Research.
+- [Clawdi vs VPS self-hosting](https://clawdi.ai/compare/self-hosting): Running the server yourself.
+- [Clawdi vs OpenAI dots](https://clawdi.ai/compare/openai-dots): The always-on agent in ChatGPT.
+- [Clawdi vs Tasks in Gemini](https://clawdi.ai/compare/gemini-spark): Google's task feature in the Gemini app, formerly Gemini Spark.
+- [Clawdi vs Meta Muse](https://clawdi.ai/compare/meta-muse): Meta's personal agent.
+- [Clawdi vs Grok Bot](https://clawdi.ai/compare/grok-bot): SpaceXSI's team of bots.
+- [Clawdi vs Perplexity Computer](https://clawdi.ai/compare/perplexity-computer): Perplexity's multi-model agent.
+- [Clawdi vs Cue by Manus](https://clawdi.ai/compare/cue): Agents with their own phone, email, and wallet.
 
 ## Open source
 - [GitHub](https://github.com/Clawdi-AI/clawdi): Source code, issues, and contributions.
