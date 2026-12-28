@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "anyio>=4.15.1",
-    "fastapi>=0.168.4",
+    "fastapi>=0.168.5",
     "uvicorn[standard]>=0.56.0",
     "sqlalchemy[asyncio]>=2.1.10",
     "asyncpg==0.32.0",
