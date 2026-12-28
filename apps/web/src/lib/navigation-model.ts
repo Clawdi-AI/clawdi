@@ -272,11 +272,6 @@ export const AGENT_SECTION_NAVIGATION_ITEMS: Record<AgentSectionId, AgentNavigat
 	},
 };
 
-export const AGENT_WORKSPACE_SECTION_IDS = [
-	"projects",
-	"plugins",
-] as const satisfies readonly AgentSectionId[];
-
 export const AGENT_SHARED_SECTION_IDS = [
 	"memories",
 	"connectors",

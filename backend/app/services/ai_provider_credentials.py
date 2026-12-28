@@ -19,7 +19,6 @@ from app.schemas.runtime import (
 from app.services.url_security import is_public_https_url
 
 OAuthConsumerRuntime = Literal["codex", "hermes", "openclaw"]
-OAUTH_CONSUMER_RUNTIMES = frozenset({"codex", "hermes", "openclaw"})
 _RUNTIME_MAP_ADAPTER: TypeAdapter[dict[str, object]] = TypeAdapter(dict[str, object])
 _OAUTH_CONSUMER_RUNTIME_ADAPTER: TypeAdapter[OAuthConsumerRuntime] = TypeAdapter(
     OAuthConsumerRuntime

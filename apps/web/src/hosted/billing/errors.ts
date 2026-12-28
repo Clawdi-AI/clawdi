@@ -20,7 +20,6 @@ import {
 	INSUFFICIENT_WALLET_BALANCE_CODE,
 	type RequestFailure,
 } from "@clawdi/shared/view";
-import { toast } from "sonner";
 import type {
 	ComputePlanChangeFundingSource,
 	ComputePlanChangeKind,
@@ -340,14 +339,6 @@ function billingRequestFailure(error: unknown): RequestFailure {
 export function normalizeBillingError(error: unknown): string {
 	if (error instanceof DeploymentConflictError) return DEPLOYMENT_CONFLICT_MESSAGE;
 	return billingErrorCopy(billingRequestFailure(error));
-}
-
-/**
- * Mutation `onError` handler for billing-client hooks: toast `title` with the
- * normalized, product-narrative billing copy as the description.
- */
-export function toastBillingError(title: string) {
-	return (error: unknown) => toast.error(title, { description: normalizeBillingError(error) });
 }
 
 export const billingErrorNormalizer = {

@@ -3,14 +3,11 @@ import {
 	displayProjectName,
 	identityFor,
 	isProjectOwner,
-	ownedProjectKindText,
 	type ProjectAgentMetadata,
 	type ProjectMetadata,
 	projectAgentFor,
 	projectAgentLabel,
 	projectCompactKindText,
-	projectPickerAccessText,
-	projectPickerGroups,
 	projectSupportingText,
 } from "@clawdi/shared/view";
 import { Bot, FolderKanban, type LucideIcon } from "lucide-react";
@@ -20,9 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import {
 	Select,
 	SelectContent,
-	SelectGroup,
 	SelectItem,
-	SelectLabel,
 	SelectSeparator,
 	SelectTrigger,
 	SelectValue,
@@ -126,125 +121,6 @@ export function ProjectKindBadge({ kind, className }: { kind: string; className?
 			<Icon className={styles.kindIcon} />
 			{meta.label}
 		</Badge>
-	);
-}
-
-export function ProjectScopePicker({
-	projects,
-	agents,
-	value,
-	onValueChange,
-	label = "Project",
-	placeholder = "Choose project…",
-	allowAll = false,
-	allLabel = "All readable projects",
-	allDescription = "Show every project you can read",
-	disabled,
-	layout = "inline",
-	className,
-	triggerClassName,
-}: {
-	projects: ProjectMetadata[];
-	agents?: ProjectAgentMetadata[];
-	value: string;
-	onValueChange: (value: string) => void;
-	label?: string;
-	placeholder?: string;
-	allowAll?: boolean;
-	allLabel?: string;
-	allDescription?: string;
-	disabled?: boolean;
-	layout?: "inline" | "stacked";
-	className?: string;
-	triggerClassName?: string;
-}) {
-	const visibleProjects = projects.filter((project) => project.kind !== "personal");
-	const selectedProject = visibleProjects.find((project) => project.id === value) ?? null;
-	const agentsById = new Map((agents ?? []).map((agent) => [agent.id, agent]));
-	const selectedAgent = selectedProject ? projectAgentFor(selectedProject, agentsById) : null;
-	const groupedProjects = projectPickerGroups(visibleProjects);
-	const projectItems = [
-		...(allowAll ? [{ value: "all", label: allLabel }] : []),
-		...visibleProjects.flatMap((project) =>
-			project.id ? [{ value: project.id, label: displayProjectName(project) }] : [],
-		),
-	];
-	const isStacked = layout === "stacked";
-	return (
-		<div
-			className={cn(
-				isStacked
-					? "grid min-w-0 gap-1.5 text-sm"
-					: "flex min-w-0 flex-wrap items-center gap-2 text-sm sm:gap-3",
-				className,
-			)}
-		>
-			{label ? (
-				<span
-					className={cn(
-						"shrink-0 text-muted-foreground",
-						isStacked && "text-xs font-medium text-foreground",
-					)}
-				>
-					{label}
-				</span>
-			) : null}
-			<Select
-				items={projectItems}
-				value={value}
-				onValueChange={(nextValue) => {
-					if (nextValue !== null) onValueChange(nextValue);
-				}}
-				disabled={disabled}
-			>
-				<SelectTrigger
-					aria-label={label}
-					className={cn(
-						"h-auto min-h-16 w-full max-w-full justify-between rounded-md border bg-card px-3 py-2.5 whitespace-normal transition-colors hover:bg-muted/50",
-						isStacked ? "min-w-0" : "min-w-[260px] sm:w-[420px]",
-						triggerClassName,
-					)}
-				>
-					{selectedProject ? (
-						<ProjectPickerValue project={selectedProject} agent={selectedAgent} />
-					) : value === "all" && allowAll ? (
-						<ProjectPickerAllItem label={allLabel} description={allDescription} compact />
-					) : (
-						<SelectValue placeholder={placeholder} />
-					)}
-				</SelectTrigger>
-				<SelectContent
-					align="start"
-					alignItemWithTrigger={false}
-					className="w-(--anchor-width) min-w-[min(420px,calc(100vw-2rem))]"
-				>
-					{allowAll ? (
-						<SelectItem value="all" className="py-2">
-							<ProjectPickerAllItem label={allLabel} description={allDescription} />
-						</SelectItem>
-					) : null}
-					{allowAll && groupedProjects.length > 0 ? <SelectSeparator /> : null}
-					{groupedProjects.map((group, groupIndex) => (
-						<SelectGroup key={group.id}>
-							<SelectLabel className="px-2 py-1.5 text-2xs font-medium uppercase tracking-wide">
-								{group.label}
-							</SelectLabel>
-							{group.projects.map((project) =>
-								project.id ? (
-									<SelectItem key={project.id} value={project.id} className="py-2">
-										<ProjectPickerOption
-											project={project}
-											agent={projectAgentFor(project, agentsById)}
-										/>
-									</SelectItem>
-								) : null,
-							)}
-							{groupIndex < groupedProjects.length - 1 ? <SelectSeparator /> : null}
-						</SelectGroup>
-					))}
-				</SelectContent>
-			</Select>
-		</div>
 	);
 }
 
@@ -354,111 +230,6 @@ export function ProjectCompactPicker({
 				)}
 			</SelectContent>
 		</Select>
-	);
-}
-
-function ProjectPickerValue({
-	project,
-	agent,
-}: {
-	project: ProjectMetadata;
-	agent?: ProjectAgentMetadata | null;
-}) {
-	return (
-		<span className="flex min-w-0 flex-1 items-center gap-3 pr-1 text-left">
-			<ProjectIcon project={project} agent={agent} className="mt-0 size-7 rounded-md" />
-			<span className="grid min-w-0 flex-1 gap-0.5">
-				<TruncatedText className="text-sm leading-5 font-semibold">
-					{displayProjectName(project)}
-				</TruncatedText>
-				<TruncatedText className="min-w-0 text-xs leading-4 text-muted-foreground">
-					{projectSupportingText(project)}
-				</TruncatedText>
-			</span>
-		</span>
-	);
-}
-
-function ProjectPickerOption({
-	project,
-	agent,
-}: {
-	project: ProjectMetadata;
-	agent?: ProjectAgentMetadata | null;
-}) {
-	return (
-		<div className="flex min-w-0 flex-1 items-center gap-2">
-			<ProjectIcon project={project} agent={agent} className="mt-0 size-6 rounded-md" />
-			<div className="min-w-0 flex-1">
-				<div className="flex min-w-0 items-center gap-2">
-					<TruncatedText className="font-medium">{displayProjectName(project)}</TruncatedText>
-					<ProjectTypeBadge project={project} />
-				</div>
-				<div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-					<TruncatedText className="min-w-0">{projectSupportingText(project)}</TruncatedText>
-					<span className="shrink-0">·</span>
-					<span className="shrink-0">{projectPickerAccessText(project)}</span>
-					{project.kind === "environment" && agent ? (
-						<>
-							<span className="shrink-0">·</span>
-							<TruncatedText className="min-w-0" translate="no">
-								{projectAgentLabel(agent)}
-							</TruncatedText>
-						</>
-					) : null}
-				</div>
-			</div>
-		</div>
-	);
-}
-
-function ProjectPickerAllItem({
-	label,
-	description,
-	compact = false,
-}: {
-	label: string;
-	description: string;
-	compact?: boolean;
-}) {
-	return (
-		<span className="flex min-w-0 items-center gap-2 text-left">
-			<span
-				className={cn(
-					"flex shrink-0 items-center justify-center rounded-md border bg-muted/30 text-muted-foreground",
-					compact ? "size-7" : "size-6",
-				)}
-			>
-				<FolderKanban className={compact ? "size-3.5" : "size-3.5"} />
-			</span>
-			<span className={cn("min-w-0", compact && "grid gap-0.5")}>
-				<TruncatedText className={cn("block font-medium", compact && "text-sm leading-5")}>
-					{label}
-				</TruncatedText>
-				<TruncatedText className="block text-xs text-muted-foreground">{description}</TruncatedText>
-			</span>
-		</span>
-	);
-}
-
-function ProjectTypeBadge({
-	project,
-	compact = false,
-}: {
-	project: ProjectMetadata;
-	compact?: boolean;
-}) {
-	const text = project.is_owner === false ? "Shared" : ownedProjectKindText(project, "badge");
-	return (
-		<Badge
-			variant="outline"
-			className={cn(
-				"shrink-0 border-border/70 px-1.5 py-0 text-2xs font-normal text-muted-foreground",
-				compact && "hidden sm:inline-flex",
-			)}
-		>
-			{text}
-		</Badge>
 	);
 }
 

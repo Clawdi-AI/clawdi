@@ -9,7 +9,6 @@ from pydantic import (
     ConfigDict,
     Field,
     IPvAnyAddress,
-    JsonValue,
     SecretStr,
     TypeAdapter,
     field_validator,
@@ -869,15 +868,6 @@ class PersistedHostedRuntimeMcp(HostedRuntimeMcp):
     non-sensitive inventory fields. Returning the persisted document itself
     would expose remote URLs, headers, secret references, or stdio commands.
     """
-
-
-def validate_hosted_runtime_mcp_desired_state(
-    value: dict[str, JsonValue] | None,
-) -> dict[str, JsonValue] | None:
-    if value is None:
-        return None
-    HostedRuntimeMcp.model_validate(value)
-    return value
 
 
 class HostedRuntimeSkillSource(_StrictHostedWireModel):

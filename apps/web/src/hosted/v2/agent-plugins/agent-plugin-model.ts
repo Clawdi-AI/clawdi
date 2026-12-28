@@ -17,5 +17,4 @@ export {
 	buildAgentPluginInventory,
 	pluginDisplayName,
 	pluginHasUpdate,
-	pluginVersion,
 } from "@clawdi/shared/api";

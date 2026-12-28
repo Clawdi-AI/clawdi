@@ -14,7 +14,6 @@ export const agentOverviewCapabilitiesClasses = {
 	arrow: "size-4 shrink-0 transition-transform group-hover:translate-x-0.5",
 	arrowProminent: "text-foreground",
 	arrowDefault: "text-muted-foreground",
-	unavailable: "text-sm text-muted-foreground",
 	metadata: "space-y-2 text-xs text-muted-foreground",
 	metadataRow: "flex min-w-0 items-start justify-between gap-3",
 	metadataValue: "min-w-0 break-words text-right",

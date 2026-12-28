@@ -3,17 +3,8 @@ from __future__ import annotations
 import hashlib
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from pydantic import JsonValue
 
-from app.services.whatsapp_baileys import SenderKeyRecordSnapshot, WhatsAppAuthCert, buffer_json
-
-
-def serialize_whatsapp_auth_cert(cert: WhatsAppAuthCert) -> dict[str, JsonValue]:
-    return {
-        "SERIAL": cert.serial,
-        "ISSUER": cert.issuer,
-        "PUBLIC_KEY": buffer_json(cert.root_public_key),
-    }
+from app.services.whatsapp_baileys import SenderKeyRecordSnapshot
 
 
 def encrypt_whatsapp_group_message_for_sender_key(

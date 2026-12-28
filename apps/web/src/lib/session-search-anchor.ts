@@ -1,8 +1,6 @@
 export {
 	DEFAULT_SESSION_TIMELINE_VIEW,
-	normalizeSessionListReturnTo,
 	parseSessionTimelineView,
-	SESSION_TIMELINE_CATEGORIES,
 	type SessionDetailSearch,
 	type SessionSearchAnchor,
 	type SessionTimelineCategory,

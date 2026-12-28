@@ -229,29 +229,6 @@ export function useDeploymentLifecycle() {
 	});
 }
 
-export function useResetRuntimeUiAccess() {
-	const client = useBillingClient();
-	const qc = useQueryClient();
-	return useMutation({
-		mutationFn: (vars: { id: string }) =>
-			runStableDeploymentIntent("runtime-ui-access-reset", vars, (idempotencyKey) =>
-				client.resetRuntimeUiAccess(vars.id, idempotencyKey),
-			),
-		onSuccess: (accepted) => {
-			projectAcceptedDeploymentTransition(qc, accepted);
-			retireRuntimeWindows(accepted.deploymentId);
-			toast.message("Resetting dashboard access…");
-		},
-		onError: (error) => {
-			if (toastDeploymentConflict(error)) return;
-			toast.error("Couldn't reset dashboard access", {
-				description: deploymentMutationErrorMessage(error),
-			});
-		},
-		onSettled: () => invalidateDeploymentSnapshots(qc),
-	});
-}
-
 export function useDeleteDeployment(dismissDetail: () => Promise<void> | void) {
 	const client = useBillingClient();
 	const qc = useQueryClient();

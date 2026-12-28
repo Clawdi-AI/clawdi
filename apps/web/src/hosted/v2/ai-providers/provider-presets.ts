@@ -1,5 +1,4 @@
 export {
-	PROVIDER_PRESETS,
 	type ProviderPreset,
 	type ProviderPresetId,
 	type ProviderPresetRegionVariant,

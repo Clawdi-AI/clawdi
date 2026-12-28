@@ -748,24 +748,6 @@ def _clear_fake_provider_calls() -> None:
         clients.extend(client.__subclasses__())
 
 
-class _MemoryFileStore:
-    def __init__(self):
-        self.data: dict[str, bytes] = {}
-
-    async def put(self, key: str, data: bytes, content_type: str | None = None) -> None:
-        del content_type
-        self.data[key] = data
-
-    async def get(self, key: str) -> bytes:
-        return self.data[key]
-
-    async def delete(self, key: str) -> None:
-        self.data.pop(key, None)
-
-    async def exists(self, key: str) -> bool:
-        return key in self.data
-
-
 async def _create_paired_telegram_channel(
     client: httpx.AsyncClient,
     *,
@@ -817,14 +799,6 @@ def _telegram_agent_headers(
     extra: dict[str, str] | None = None,
 ) -> dict[str, str]:
     return {**(extra or {}), "Authorization": f"Bearer {channel['agent_token']}"}
-
-
-def _telegram_file_path(channel: dict[str, Any], file_path: str) -> str:
-    routing_id = channel_runtime_placeholder_token(
-        CHANNEL_PROVIDER_TELEGRAM,
-        channel_runtime_account_key(UUID(str(channel["id"]))),
-    )
-    return f"/v1/channels/telegram/file/bot/{routing_id}/{file_path}"
 
 
 async def _pair_telegram_chat(
