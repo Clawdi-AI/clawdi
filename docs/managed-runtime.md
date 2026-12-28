@@ -1905,6 +1905,19 @@ Done: `scripts/test.sh cli src/runtime/hermes-channel-health.test.ts src/runtime
 and `scripts/test.sh backend tests/test_runtime_observation_companion.py tests/test_runtime_drift_summary.py`
 report passing tests in isolated Docker.
 
+### Planned Hermes gateway activation
+
+When a managed update requires a new gateway process, the watcher defers while
+`hermes-gateway.service` is active. This includes idle-looking gateways: a
+point-in-time observation cannot fence the next cron job, and supported Hermes
+versions differ in how they handle SIGUSR1. The watcher retains the previous
+applied receipt and reports `Hermes gateway activation deferred` on this path.
+
+For a restart-requiring update, arrange a maintenance window, quiesce work and
+leave the gateway inactive. The next apply starts it with the candidate settings
+and performs the usual readiness and commit checks. A gateway that keeps serving
+can defer the update indefinitely.
+
 ### Hermes requested restart drains
 
 The observer admits an upstream restart drain only when `/api/status` reports

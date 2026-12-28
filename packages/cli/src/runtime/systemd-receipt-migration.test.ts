@@ -109,6 +109,14 @@ esac
 	return { paths, gateway: gatewayUnit, dropIn, env, baseUnit, log, activationAtCommand };
 }
 
+// Simulate the maintenance stop required by older Hermes gateways. OpenClaw
+// retains its normal supervised restart during the same transaction scenarios.
+function prepareActivation(f: ReturnType<typeof fixture>): string {
+	if (f.gateway !== "hermes-gateway.service") return `--user restart ${f.gateway}`;
+	writeFileSync(join(f.paths.serviceStateRoot, "active-state"), "inactive");
+	return `--user start ${f.gateway}`;
+}
+
 function commit(paths: RuntimePaths, activated: Record<string, string>): void {
 	writeRuntimeAppliedState(
 		{
@@ -200,10 +208,11 @@ for (const gatewayUnit of ["hermes-gateway.service", "openclaw-gateway.service"]
 		// handoff snapshot. The old combined receipt cannot prove this is harmless.
 		writeFileSync(f.baseUnit, `${base}Environment=PRE_HANDOFF=1\n`);
 		const handoff = readSystemdUnitSnapshot(f.paths);
+		const command = prepareActivation(f);
 		const firstApply = applySystemdRuntimeUpdate(f.paths, handoff, handoff, {});
 		expect(firstApply.applied).toBe(true);
 		let commands = readFileSync(f.log, "utf8");
-		expect(commands.match(new RegExp(`^--user restart ${f.gateway}$`, "gm"))).toHaveLength(1);
+		expect(commands.match(new RegExp(`^${command}$`, "gm"))).toHaveLength(1);
 		commit(f.paths, firstApply.activated);
 
 		writeFileSync(f.log, "");
@@ -304,6 +313,27 @@ for (const gatewayUnit of ["hermes-gateway.service", "openclaw-gateway.service"]
 	}
 }
 
+test("planned activation preserves a serving Hermes gateway across retries of a one-shot invalidation", () => {
+	const f = fixture({ gatewayUnit: "hermes-gateway.service" });
+	writeFileSync(f.dropIn, dropInContents(true, f.gateway));
+	const snapshot = readSystemdUnitSnapshot(f.paths);
+	commit(f.paths, Object.fromEntries([...snapshot.system, ...snapshot.user]));
+	const committedReceipt = readFileSync(f.paths.appliedState, "utf8");
+	for (const invalidatedUserUnits of [[f.gateway], []]) {
+		expect(() =>
+			applySystemdRuntimeUpdate(f.paths, snapshot, snapshot, { invalidatedUserUnits }),
+		).toThrow(/Hermes gateway activation deferred/);
+		expect(readFileSync(f.log, "utf8")).not.toMatch(/\b(start|restart|stop|kill|reload)\b/);
+		expect(readFileSync(f.paths.appliedState, "utf8")).toBe(committedReceipt);
+	}
+	writeFileSync(join(f.paths.serviceStateRoot, "active-state"), "inactive");
+	const completed = applySystemdRuntimeUpdate(f.paths, snapshot, snapshot, {});
+	expect(completed.applied).toBe(true);
+	expect(readFileSync(f.log, "utf8")).toContain(`--user start ${f.gateway}`);
+	commit(f.paths, completed.activated);
+	expect(applySystemdRuntimeUpdate(f.paths, snapshot, snapshot, {}).userUnitsChanged).toEqual([]);
+});
+
 for (const version of ["0.14.101", "0.14.102", "0.14.103"] as const) {
 	test(`${version}: repairing drift with only a legacy candidate match conservatively activates once`, () => {
 		const f = fixture();
@@ -351,6 +381,7 @@ for (const gatewayUnit of ["hermes-gateway.service", "openclaw-gateway.service"]
 		commit(f.paths, Object.fromEntries([...a.system, ...a.user]));
 		writeFileSync(f.env, 'CLAWDI_AI_API_KEY="candidate-B"\n');
 		const b = readSystemdUnitSnapshot(f.paths);
+		prepareActivation(f);
 		expect(applySystemdRuntimeUpdate(f.paths, a, b, {}).userUnitsChanged).toEqual([f.gateway]);
 		expect(readSystemdActivationJournal(f.paths)).toEqual(Object.fromEntries(b.user));
 		expect(JSON.parse(readFileSync(f.activationAtCommand, "utf8")).pending).toEqual(
@@ -361,9 +392,10 @@ for (const gatewayUnit of ["hermes-gateway.service", "openclaw-gateway.service"]
 		writeFileSync(f.env, environment);
 		writeFileSync(f.log, "");
 		const restored = readSystemdUnitSnapshot(f.paths);
+		const command = prepareActivation(f);
 		const replay = applySystemdRuntimeUpdate(f.paths, b, restored, {});
 		expect(replay.userUnitsChanged).toEqual([f.gateway]);
-		expect(readFileSync(f.log, "utf8")).toContain(`--user restart ${f.gateway}`);
+		expect(readFileSync(f.log, "utf8")).toContain(command);
 		// Only the successful replay proof acknowledges intent without a new receipt.
 		clearSystemdActivationJournal(f.paths);
 		writeFileSync(f.log, "");
@@ -402,17 +434,19 @@ process.exit(23);
 			return { status, stderr };
 		};
 		writeFileSync(f.env, 'CLAWDI_AI_API_KEY="candidate-B"\n');
+		const command = prepareActivation(f);
 		const crashed = await run();
 		expect(crashed.status, crashed.stderr).toBe(23);
-		expect(readFileSync(f.log, "utf8")).toContain(`--user restart ${f.gateway}`);
+		expect(readFileSync(f.log, "utf8")).toContain(command);
 		const b = readSystemdUnitSnapshot(f.paths);
 		expect(readSystemdActivationJournal(f.paths)).toEqual(Object.fromEntries(b.user));
 		// The previous process and in-memory snapshots are gone; receipt still says A.
 		writeFileSync(f.env, environment);
 		writeFileSync(f.log, "");
+		prepareActivation(f);
 		const recovered = await run();
 		expect(recovered.status, recovered.stderr).toBe(23);
-		expect(readFileSync(f.log, "utf8")).toContain(`--user restart ${f.gateway}`);
+		expect(readFileSync(f.log, "utf8")).toContain(command);
 		commit(f.paths, Object.fromEntries([...a.system, ...a.user]));
 		expect(readSystemdActivationJournal(f.paths)).toEqual({});
 	});

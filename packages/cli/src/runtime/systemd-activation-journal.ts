@@ -9,7 +9,7 @@ const journalSchema = z
 		schemaVersion: z.literal("clawdi.systemdActivationJournal.v1"),
 		pending: z.record(
 			z.string().regex(/^[A-Za-z0-9_.@-]+\.service$/),
-			z.string().regex(/^[a-f0-9]{64}$/),
+			z.union([z.string().regex(/^[a-f0-9]{64}$/), z.literal("awaiting-inactive")]),
 		),
 	})
 	.strict();

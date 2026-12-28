@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
@@ -1220,6 +1221,10 @@ exit 64
 		);
 		writeFileSync(systemctlLog, "");
 		process.env.CLAWDI_SYSTEMD_APPLY = "1";
+		expect(() =>
+			applySystemdRuntimeUpdate(paths, beforeCredentialChange, readSystemdUnitSnapshot(paths), {}),
+		).toThrow(/Hermes gateway activation deferred/);
+		rmSync(fakeSystemdStatePath(systemctlStateRoot, "user", "hermes-gateway.service", "active"));
 		expect(
 			applySystemdRuntimeUpdate(paths, beforeCredentialChange, readSystemdUnitSnapshot(paths), {}),
 		).toMatchObject({
@@ -1228,7 +1233,8 @@ exit 64
 			userUnitsChanged: ["hermes-gateway.service"],
 		});
 		const systemctlCalls = readFileSync(systemctlLog, "utf-8");
-		expect(systemctlCalls).toContain("--user restart hermes-gateway.service");
+		expect(systemctlCalls).toContain("--user start hermes-gateway.service");
+		expect(systemctlCalls).not.toContain("--user restart hermes-gateway.service");
 		writeTestRuntimeAppliedState(paths, changedCheckpoint, changedCredential);
 
 		const removed = await hostedChannelBundleLoad(home, "hermes", 15, [], {});
