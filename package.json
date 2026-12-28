@@ -33,7 +33,7 @@
 			"@tailwindcss/cli": "^4.3.5",
 			"@tailwindcss/postcss": "^4.3.5",
 			"@tailwindcss/vite": "^4.3.5",
-			"@tanstack/react-query": "^5.108.4",
+			"@tanstack/react-query": "^5.108.9",
 			"react-native-purchases": "10.16.2",
 			"lucide-react": "^1.89.0",
 			"viem": "2.58.10",
