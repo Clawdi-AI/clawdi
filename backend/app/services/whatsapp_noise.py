@@ -38,8 +38,6 @@ from app.services.whatsapp_wabinary_tokens import (
 
 NOISE_MODE = b"Noise_XX_25519_AESGCM_SHA256\0\0\0\0"
 NOISE_WA_HEADER = bytes([87, 65, 6, 3])
-IV_LENGTH = 12
-GCM_TAG_LENGTH = 16
 _JSON_OBJECT_ADAPTER: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 

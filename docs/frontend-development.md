@@ -265,8 +265,8 @@ Tailwind, animation styles, shadcn, Electron Builder and the Tailwind CLI.
 The unused Mobile font packages are temporarily excluded because concurrent
 Mobile work owns that manifest; owner: root, remove them in that cleanup.
 
-`knip-baseline.json` names each existing unused export and its owner/reason.
-These are deferred CLI/Web export cleanup findings, not file-wide exclusions.
+`knip-baseline.json` is empty: there are no accepted unused exports. An entry
+names one export and its owner/reason, never a file-wide exclusion.
 The checker fails on any new symbol, unused file or dependency, including new
 exports in a baseline file. Remove baseline entries when their exports are
 removed; additions require a concrete owner and retention reason.

@@ -21,7 +21,6 @@ export const billingKeys = {
 	workspaceSkills: (deploymentId: string) =>
 		["hosted", "deployments", deploymentId, "skills"] as const,
 	legacyAgentEnvironments: ["billing", "legacy-agent-environments"] as const,
-	me: ["billing", "me"] as const,
 	usage: (days: number | null, agentId: string | null = null) =>
 		[...usageRoot, days, agentId] as const,
 };

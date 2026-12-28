@@ -3,8 +3,6 @@
 import { normalizeSessionListQuery } from "@clawdi/shared/api";
 import type { SessionListQuery } from "@clawdi/shared/view";
 
-export { normalizeSessionListQuery } from "@clawdi/shared/api";
-
 import type { OpenApiClient } from "@/lib/api";
 
 export const SESSION_LIST_STALE_MS = 60_000;

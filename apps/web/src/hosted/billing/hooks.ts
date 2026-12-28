@@ -143,15 +143,6 @@ function useBillingQuery<TData>(
 	return useQuery({ enabled: isDeployApiConfigured(), retry: billingQueryRetry, ...options });
 }
 
-export function useHostedUser() {
-	const client = useBillingClient();
-	return useBillingQuery({
-		queryKey: billingKeys.me,
-		queryFn: () => client.getMe(),
-		staleTime: 5 * 60_000,
-	});
-}
-
 export function useManagedModelCatalog({ enabled = true }: { enabled?: boolean } = {}) {
 	const client = useBillingClient();
 	return useBillingQuery({

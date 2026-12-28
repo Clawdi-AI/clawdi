@@ -800,7 +800,6 @@ export function createBillingClient(
 				}),
 			),
 
-		getMe: async () => unwrapDeploy(await api.GET("/v1/me")),
 		getLegacyAgentEnvironments: async () => unwrapDeploy(await api.GET("/v1/agent-environments")),
 		listWorkspaceSkills,
 		getWorkspaceSkill: async (deploymentId: string, skillKey: string) =>

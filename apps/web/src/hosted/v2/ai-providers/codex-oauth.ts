@@ -1,7 +1,5 @@
 export { codexProviderBody } from "@clawdi/shared/api";
 
-export const CLAWDI_CODEX_OAUTH_PROVIDER_ID = "openai-codex";
-
 export const CODEX_OAUTH_CHANNEL = "clawdi-codex-oauth";
 
 export type CodexOAuthResult = {

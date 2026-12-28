@@ -97,8 +97,6 @@ class WhatsAppSidecarClient(WhatsAppNativeUpstreamClient, Protocol):
 
     async def service_ready(self) -> bool: ...
 
-    async def refresh_health(self) -> bool: ...
-
     async def provider_events(
         self,
         *,
@@ -290,24 +288,8 @@ class ConfiguredWhatsAppSidecarRegistry(ConfiguredWhatsAppSidecarClientPool):
         self._ingress_tasks: dict[UUID, asyncio.Task[None]] = {}
         self._custom_reconcile_lock = asyncio.Lock()
 
-    @property
-    def managed_account_ids(self) -> tuple[UUID, ...]:
-        return tuple(sorted(self._bound_managed_accounts, key=str))
-
     def get_custom_client(self, session_id: UUID) -> WhatsAppSidecarClient | None:
         if session_id in self._blocked_custom_sessions:
-            return None
-        return self._client(session_id)
-
-    def get_custom_lifecycle_client(
-        self,
-        session_id: UUID,
-        *,
-        config_revision: str,
-    ) -> WhatsAppSidecarClient | None:
-        """Inspect a Custom session even when normal message transport is blocked."""
-
-        if self.custom_session_revision(session_id) != config_revision:
             return None
         return self._client(session_id)
 
@@ -474,35 +456,6 @@ class ConfiguredWhatsAppSidecarRegistry(ConfiguredWhatsAppSidecarClientPool):
                 account_id=account_id,
                 config_revision=config_revision,
             )
-
-    async def prepare_custom_account_repair(
-        self,
-        *,
-        session_id: UUID,
-        account_id: UUID,
-        config_revision: str,
-    ) -> WhatsAppSidecarClient:
-        """Detach delivery and explicitly admit one validated session for repair."""
-
-        async with self._custom_reconcile_lock:
-            if self.custom_session_revision(session_id) != config_revision:
-                raise WhatsAppSidecarProtocolError("custom Baileys session revision mismatch")
-            existing_account = self._custom_session_to_account.get(session_id)
-            existing_session = self._custom_account_to_session.get(account_id)
-            unbound = existing_account is None and existing_session is None
-            bound_to_account = existing_account == account_id and existing_session == session_id
-            if not unbound and not bound_to_account:
-                raise WhatsAppSidecarProtocolError("custom Baileys session ownership conflict")
-            if bound_to_account:
-                await self._unbind_custom_account_unlocked(
-                    session_id=session_id,
-                    account_id=account_id,
-                )
-            self._blocked_custom_sessions.discard(session_id)
-            client = self._client(session_id)
-            if client is None:
-                raise WhatsAppSidecarProtocolError("custom Baileys session is unavailable")
-            return client
 
     def _bind_custom_account_unlocked(
         self,

@@ -1,7 +1,6 @@
 import { sectionClasses } from "@clawdi/shared/ui";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -66,20 +65,5 @@ export function DashboardSectionHeader({
 			</div>
 			{actions ? <div className={sectionClasses.actions}>{actions}</div> : null}
 		</div>
-	);
-}
-
-export function DashboardSectionToolbar({ children }: { children: ReactNode }) {
-	return <div className={sectionClasses.toolbar}>{children}</div>;
-}
-
-export function DashboardEmptyLine({ title, message }: { title: string; message: ReactNode }) {
-	return (
-		<EmptyState
-			variant="inset"
-			title={title}
-			description={message}
-			className={sectionClasses.empty}
-		/>
 	);
 }

@@ -167,20 +167,6 @@ class InvitationAcceptResponse(BaseModel):
     bound_agent_ids: list[str]
 
 
-class SharedProjectResponse(BaseModel):
-    """An entry in GET /v1/me/projects when listing shared projects."""
-
-    id: str
-    name: str
-    slug: str
-    kind: str
-    owner_display: str
-    owner_handle: str
-    role: str
-    joined_at: datetime
-    is_owner: bool = False
-
-
 class UpgradeBody(BaseModel):
     """Optional body for POST /v1/share/{token}/upgrade and
     POST /v1/me/invitations/{id}/accept.

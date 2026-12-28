@@ -49,9 +49,6 @@ class FakeManagedSidecar:
         self.qr_starting = False
         self.last_disconnect_reason: str | None = None
 
-    async def refresh_health(self) -> bool:
-        return self.connected
-
     async def aclose(self) -> None:
         return None
 

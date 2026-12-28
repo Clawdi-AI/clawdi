@@ -3,7 +3,6 @@ export { deploymentFilesUrl } from "@clawdi/shared/view";
 import type { AiProviderAuthKind, HostedDeployment } from "@/hosted/billing/contracts";
 
 export {
-	HOSTED_RUNTIMES,
 	isHostedRuntime,
 	runtimeBlurb,
 	runtimeDisplayName,

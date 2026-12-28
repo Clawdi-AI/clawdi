@@ -272,11 +272,6 @@ class WhatsAppBaileysSidecarClient:
         if self._owns_client:
             await self._client.aclose()
 
-    async def refresh_health(self) -> bool:
-        health = await self.health()
-        self._connected = health.connected
-        return self._connected
-
     async def service_ready(self) -> bool:
         payload = await self._request_json("GET", _HEALTH_PATH, session_scoped=False)
         active_sessions = payload.get("activeSessions")

@@ -4,5 +4,4 @@ export {
 	computeDunningState,
 	computeSubscriptionRequiredToStart,
 	detachedStoreRecoveryTarget,
-	fallbackReasonSentence,
 } from "@clawdi/shared/view";

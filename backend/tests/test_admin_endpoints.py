@@ -67,9 +67,6 @@ class _ManagedOnboardingSidecar:
         self.cancel_calls = 0
         self.stopped = False
 
-    async def refresh_health(self) -> bool:
-        return self.connected
-
     async def aclose(self) -> None:
         return None
 

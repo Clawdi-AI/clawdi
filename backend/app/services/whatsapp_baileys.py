@@ -1982,7 +1982,6 @@ def _copy_signal_session(record: object) -> SignalSessionSnapshot:
 
 
 SIGNAL_VERSION = 3
-SIGNAL_VERSION_BYTE = (SIGNAL_VERSION << 4) | SIGNAL_VERSION
 SIGNAL_PREFIX = b"\x05"
 SIGNAL_SENDING_CHAIN = 1
 SIGNAL_RECEIVING_CHAIN = 2

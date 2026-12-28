@@ -12,7 +12,6 @@ export {
 	deploymentStatusFromResource,
 	deploymentStatusLabel,
 	deploymentStatusTone,
-	hasCurrentRuntimeHealthDegradation,
 	isRunningStatus,
 	KNOWN_DEPLOYMENT_STATUSES,
 	type KnownDeploymentStatus,
@@ -121,11 +120,9 @@ function exhaustive(value: never): never {
 
 export { deploymentTerminalIsAvailable } from "@clawdi/shared/api";
 export {
-	boundedSettlingPollState,
 	currentServingAdvisory,
 	DEPLOYMENT_CREATION_TRANSITION_TIMEOUT_MS,
 	DEPLOYMENT_RECONCILIATION_POLL_INTERVAL_MS,
-	DEPLOYMENT_SERVING_ADVISORY_REASONS,
 	DEPLOYMENT_TRANSITION_ESCALATION_MS,
 	DEPLOYMENT_TRANSITION_TIMEOUT_MS,
 	DEPLOYMENT_TRANSITIONAL_POLL_INTERVAL_MS,

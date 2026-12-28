@@ -43,7 +43,6 @@ const PLAN_CHANGE_WALLET_FUNDING_ERROR_COPY: WalletFundingErrorCopy = copy.walle
 export {
 	type PlanChangeTarget,
 	planChangeBillingTerm,
-	planChangeTargetUnavailableReason,
 } from "@clawdi/shared/view";
 
 import { type PlanChangeTarget, planChangeTargetUnavailableReason } from "@clawdi/shared/view";

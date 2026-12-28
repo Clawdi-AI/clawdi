@@ -5,5 +5,4 @@ export {
 	type ProviderTypeId,
 	type ProviderTypeMeta,
 	providerTypeMeta,
-	toProviderId,
 } from "@clawdi/shared/api";

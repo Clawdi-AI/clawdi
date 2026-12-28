@@ -97,25 +97,6 @@ async def assert_project_visible_to_user(
     return project
 
 
-async def assert_project_writable_by_user(
-    db: AsyncSession,
-    *,
-    user_id: UUID,
-    project_id: UUID,
-) -> Project:
-    project = (
-        await db.execute(select(Project).where(Project.id == project_id, active_project_filter()))
-    ).scalar_one_or_none()
-    if project is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "project not found")
-    if project.user_id != user_id:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            "Only the Project owner can make this change",
-        )
-    return project
-
-
 async def assert_project_linkable_to_agent(
     db: AsyncSession,
     *,

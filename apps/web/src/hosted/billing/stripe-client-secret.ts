@@ -45,12 +45,6 @@ export function walletAutoReloadPaymentIntentClientSecret(
 	return action.client_secret;
 }
 
-export function stripeReturnPaymentIntentClientSecret(
-	value: unknown,
-): PaymentIntentClientSecret | null {
-	return isPaymentIntentClientSecret(value) ? value : null;
-}
-
 export function walletTopupCheckoutClientSecret(
 	result: WalletTopupResult,
 ): CheckoutSessionClientSecret | null {

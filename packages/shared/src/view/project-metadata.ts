@@ -155,40 +155,6 @@ export function projectAgentFor(
 		: null;
 }
 
-export function projectPickerGroups(projects: ProjectMetadata[]) {
-	const owned = projects.filter((project) => isProjectOwner(project));
-	const shared = projects.filter((project) => !isProjectOwner(project));
-	const groups = [
-		{
-			id: "projects",
-			label: "Projects",
-			projects: owned.filter(isCustomProject),
-		},
-		{
-			id: "workspaces",
-			label: "Agent workspaces",
-			projects: owned.filter((project) => project.kind === "environment"),
-		},
-		{
-			id: "other",
-			label: "Other projects",
-			projects: owned.filter(
-				(project) =>
-					!!project.kind &&
-					project.kind !== "workspace" &&
-					project.kind !== "environment" &&
-					project.kind !== "personal",
-			),
-		},
-		{
-			id: "shared",
-			label: "Shared by others",
-			projects: shared,
-		},
-	];
-	return groups.filter((group) => group.projects.length > 0);
-}
-
 export function projectAgentSyncLabel(lastSyncAt: string | null | undefined) {
 	return lastSyncAt
 		? `synced ${formatShortDate(lastSyncAt, { includeYear: false })}`

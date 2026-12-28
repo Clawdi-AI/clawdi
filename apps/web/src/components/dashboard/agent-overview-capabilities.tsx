@@ -177,10 +177,6 @@ function OverviewCardHeading({
 	);
 }
 
-export function OverviewModuleUnavailable() {
-	return <p className={agentOverviewCapabilitiesClasses.unavailable}>Unavailable right now</p>;
-}
-
 export function OverviewMetadata({
 	items,
 }: {

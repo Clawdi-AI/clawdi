@@ -3,7 +3,6 @@ import { hostedDeploymentMembers, isHostedDeploymentVisible } from "@clawdi/shar
 export {
 	claimedEnvIdsFromDeployments,
 	hostedDeploymentMembers,
-	isHostedDeploymentMember,
 	isHostedDeploymentVisible,
 } from "@clawdi/shared/view";
 
