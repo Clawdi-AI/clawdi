@@ -62,16 +62,20 @@ _PAIRING_RETRY_PATH = "/v1/pairing/retry"
 _PAIRING_RECOVER_PATH = "/v1/pairing/recover"
 _MAX_PAIRING_JSON_BYTES = 128 * 1024
 _PAIRING_ACTIONS = frozenset({"qr", "code", "cancel", "logout", "retry", "recover"})
-# The backend and sidecar deploy and roll back separately, so accept the current
-# and the previous WhatsApp Web version of the same audited Baileys release.
+# The backend and sidecar deploy and roll back separately, so accept the next,
+# current, and previous audited sidecar releases.
 _ACCEPTED_BAILEYS_RELEASES = tuple(
     {
         "packageName": "@whiskeysockets/baileys",
-        "packageVersion": "7.0.0-rc14",
-        "sourceCommit": "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a",
+        "packageVersion": package_version,
+        "sourceCommit": source_commit,
         "version": [2, 3000, web_build],
     }
-    for web_build in (1060042243, 1043857760)
+    for package_version, source_commit, web_build in (
+        ("7.3.0", "45acb77abe0bfe41d40928db5c7f3b363ddb3330", 1060042243),
+        ("7.0.0-rc14", "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a", 1060042243),
+        ("7.0.0-rc14", "7e7b0757e3f9f3c7789fb1cfd2f241d5002a199a", 1043857760),
+    )
 )
 _WHATSAPP_PN_JID = re.compile(r"^([1-9][0-9]{6,14})(?::([1-9][0-9]{0,2}))?@s\.whatsapp\.net$")
 
